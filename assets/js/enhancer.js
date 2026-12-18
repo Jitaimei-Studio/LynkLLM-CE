@@ -30,8 +30,8 @@
 (function (global) {
   'use strict';
 
-  const doc = global.document;
-  const EV = {
+  var doc = global.document;
+  var EV = {
     connect: 'lynkllm-ce:connect',
     state: 'lynkllm-ce:enhancer-state',
     request: 'lynkllm-ce:http-request',
@@ -44,72 +44,73 @@
   };
 
   /** 页面版本 —— 让脚本能判断「脚本太旧 / 页面太旧」 */
-  const PAGE_VERSION = (global.Store && Store.APP_VERSION) || '0.0.0';
+  var PAGE_VERSION = global.Store && Store.APP_VERSION || '0.0.0';
 
   /** 增强脚本文件的固定地址（私有部署时同目录即可取到） */
-  const SCRIPT_FILE = 'LynkLLM-CE-Enhancer.user.js';
+  var SCRIPT_FILE = 'LynkLLM-CE-Enhancer.user.js';
   /* ⚠️ 这里**不能**对 url 参数做 encodeURIComponent：
      Tampermonkey 的 script_installation.php 直接把 hash 后面的内容当 URL 用，
      百分号编码（%3A%2F%2F）会让它解析失败 → 脚本装不上。
      编码后的形态：…#url=https%3A%2F%2Flynkllm-ce.pages.dev%2F…
      （用户实测反馈「URL 编码会导致油猴扩展无法解析」，所以这里保持原文。 */
-  const INSTALL_URL = 'https://www.tampermonkey.net/script_installation.php#url=' +
-    'https://lynkllm-ce.pages.dev/' + SCRIPT_FILE;
+  var INSTALL_URL = 'https://www.tampermonkey.net/script_installation.php#url=' + 'https://lynkllm-ce.pages.dev/' + SCRIPT_FILE;
 
   /** 油猴扩展的安装入口 */
-  const TM_LINKS = [
-    {
-      label: 'Chrome',
-      url: 'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo'
-    },
-    {
-      label: 'Edge',
-      url: 'https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd'
-    },
-    {
-      label: 'Firefox',
-      url: 'https://addons.mozilla.org/firefox/addon/tampermonkey'
-    },
-    {
-      label: 'Crxsoso',
-      url: 'https://www.crxsoso.com/search?keyword=Tampermonkey&store=chrome'
-    }
-  ];
+  var TM_LINKS = [{
+    label: 'Chrome',
+    url: 'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo'
+  }, {
+    label: 'Edge',
+    url: 'https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd'
+  }, {
+    label: 'Firefox',
+    url: 'https://addons.mozilla.org/firefox/addon/tampermonkey'
+  }, {
+    label: 'Crxsoso',
+    url: 'https://www.crxsoso.com/search?keyword=Tampermonkey&store=chrome'
+  }];
 
   /** 连接状态：'off'（脚本未安装/未连接） | 'connected' | 'connecting' | 'declined' */
-  let state = 'off';
-  let scriptVersion = '';
+  var state = 'off';
+  var scriptVersion = '';
 
   /** 在途请求：id → { controller, abort } */
-  const pending = {};
-  let seq = 0;
+  var pending = {};
+  var seq = 0;
 
   /**
    * **临时**白名单：只在一次 `withOrigins()` 调用期间有效。
    * 用途见 `withOrigins()` 的说明 —— 给「编辑中、尚未保存」的配置做连通性测试。
    * ⚠️ 随时可能被清空，不要把它当成持久状态。
    */
-  const transientOrigins = [];
-
-  const listeners = [];
+  var transientOrigins = [];
+  var listeners = [];
 
   /* ---------- 基础工具 ---------- */
 
   function emit(event, payload) {
     try {
-      doc.dispatchEvent(new CustomEvent(event, { detail: JSON.stringify(payload || {}) }));
-    } catch (e) { /* 事件通道不可用就当没有脚本 */ }
+      doc.dispatchEvent(new CustomEvent(event, {
+        detail: JSON.stringify(payload || {})
+      }));
+    } catch (e) {/* 事件通道不可用就当没有脚本 */}
   }
 
   /** 文档是否已能安全派发事件 / 读取属性 */
   function docsReady() {
-    try { return !!doc.documentElement; } catch (e) { return false; }
+    try {
+      return !!doc.documentElement;
+    } catch (e) {
+      return false;
+    }
   }
-
   function parseDetail(ev) {
-    try { return JSON.parse(ev.detail); } catch (e) { return null; }
+    try {
+      return JSON.parse(ev.detail);
+    } catch (e) {
+      return null;
+    }
   }
-
   function uid() {
     seq += 1;
     return 'r' + Date.now().toString(36) + '_' + seq;
@@ -117,20 +118,27 @@
 
   /** base64 → Uint8Array（分片回传用，跨世界只能走字符串） */
   function b64ToBytes(b64) {
-    const bin = global.atob(b64);
-    const len = bin.length;
-    const out = new Uint8Array(len);
-    for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    var bin = global.atob(b64);
+    var len = bin.length;
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
 
   /* ---------- 状态 ---------- */
 
   function setState(next, ver) {
-    const changed = state !== next;
+    var changed = state !== next;
     state = next;
-    if (ver) { scriptVersion = ver; scriptUpToDate = null; }
-    if (changed) listeners.forEach(fn => { try { fn(state); } catch (e) { /* noop */ } });
+    if (ver) {
+      scriptVersion = ver;
+      scriptUpToDate = null;
+    }
+    if (changed) listeners.forEach(function (fn) {
+      try {
+        fn(state);
+      } catch (e) {/* noop */}
+    });
     /* 连上之后顺手自检一次脚本版本（让设置页能提示「该重新安装了」） */
     if (next === 'connected') checkScriptVersion();
   }
@@ -147,15 +155,15 @@
    * 加 cache-busting 参数：同源静态资源走的是 stale-while-revalidate，
    * 不加参数很可能读到的是**旧副本**，那就永远查不出「有新版」。
    */
-  let scriptUpToDate = null;      // true=已是最新 / false=有新版 / null=还没查或查不到
-  let latestScriptVersion = '';   // 服务器上那份的版本
+  var scriptUpToDate = null; // true=已是最新 / false=有新版 / null=还没查或查不到
+  var latestScriptVersion = ''; // 服务器上那份的版本
 
   function checkScriptVersion() {
     if (!scriptVersion) return Promise.resolve(null);
     /* ⚠️ 这里**不能**调 scriptUrl()：那是导出对象上的方法，不是模块内的函数，
        直接调用会 ReferenceError（第一版就是这么写的，被「无 JS 报错」断言当场抓住）。
        与 scriptUrl() 的实现保持一致即可。 */
-    const url = global.location.origin + '/' + SCRIPT_FILE;
+    var url = global.location.origin + '/' + SCRIPT_FILE;
     if (!/^https?:/i.test(url)) return Promise.resolve(null);
     /* ⚠️ 这里用**固定**标记而不是时间戳。
        同源资源走 SW 的 networkFirst，它会 `cache.put(request, …)` ——
@@ -165,31 +173,42 @@
        固定标记 + `cache: 'no-store'`：
        缓存里只有一条、每次访问都会被 networkFirst 刷新成最新的，
        同时 no-store 让它绕过 HTTP 缓存，保证读到的确实是服务器上的当前版本。 */
-    return global.fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_swck=1', { cache: 'no-store' })
-      .then(r => (r && r.ok) ? r.text() : '')
-      .then(txt => {
-        const m = /@version\s+(\S+)/.exec(txt || '');
-        if (!m) return null;
-        latestScriptVersion = m[1];
-        scriptUpToDate = (latestScriptVersion === scriptVersion);
-        listeners.forEach(fn => { try { fn(state); } catch (e) { /* noop */ } });
-        return scriptUpToDate;
-      })
-      .catch(() => null);         // 离线/取不到就不知道，不打扰用户
+    return global.fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_swck=1', {
+      cache: 'no-store'
+    }).then(function (r) {
+      return r && r.ok ? r.text() : '';
+    }).then(function (txt) {
+      var m = /@version\s+(\S+)/.exec(txt || '');
+      if (!m) return null;
+      latestScriptVersion = m[1];
+      scriptUpToDate = latestScriptVersion === scriptVersion;
+      listeners.forEach(function (fn) {
+        try {
+          fn(state);
+        } catch (e) {/* noop */}
+      });
+      return scriptUpToDate;
+    }).catch(function () {
+      return null;
+    }); // 离线/取不到就不知道，不打扰用户
   }
-
   function onChange(fn) {
     listeners.push(fn);
-    return () => {
-      const i = listeners.indexOf(fn);
+    return function () {
+      var i = listeners.indexOf(fn);
       if (i >= 0) listeners.splice(i, 1);
     };
   }
-
-  const getState = () => state;
-  const getScriptVersion = () => scriptVersion;
+  var getState = function getState() {
+    return state;
+  };
+  var getScriptVersion = function getScriptVersion() {
+    return scriptVersion;
+  };
   /** 是否已连接（只有已连接才允许走桥） */
-  const connected = () => state === 'connected';
+  var connected = function connected() {
+    return state === 'connected';
+  };
 
   /* ---------- 命中判定：哪些请求值得走桥 ---------- */
 
@@ -204,11 +223,13 @@
    */
   function isMixedContent(url) {
     try {
-      const page = global.location;
+      var page = global.location;
       if (!page || page.protocol !== 'https:') return false;
-      const u = new global.URL(url, page.href);
+      var u = new global.URL(url, page.href);
       return u.protocol === 'http:';
-    } catch (e) { return false; }
+    } catch (e) {
+      return false;
+    }
   }
 
   /**
@@ -255,42 +276,51 @@
    * 这样用户没重装脚本也不会突然「转发全失效」。
    */
   function bypassScopes() {
-    const out = [];
-    const add = (raw) => {
+    var out = [];
+    var add = function add(raw) {
       if (!raw) return;
       try {
-        const u = new global.URL(raw, global.location.href);
-        const o = u.origin;
+        var u = new global.URL(raw, global.location.href);
+        var o = u.origin;
         if (!o || o === 'null') return;
         /* 去掉结尾斜杠：'/mcp/' 与 '/mcp' 等价 */
-        let path = u.pathname || '/';
+        var path = u.pathname || '/';
         if (path.length > 1 && path.charAt(path.length - 1) === '/') path = path.slice(0, -1);
-        const entry = o + (path === '/' ? '' : path);
+        var entry = o + (path === '/' ? '' : path);
         if (out.indexOf(entry) < 0) out.push(entry);
-      } catch (e) { /* URL 还没填好，跳过 */ }
+      } catch (e) {/* URL 还没填好，跳过 */}
     };
     if (!global.Store) return out;
-
-    let models = [];
-    try { models = Store.getModels() || []; } catch (e) { models = []; }
-    models.forEach(m => { if (m && m.corsBypass) add(m.baseUrl); });
-
-    let servers = [];
-    try { servers = Store.getMcpServers ? (Store.getMcpServers() || []) : []; } catch (e) { servers = []; }
-    servers.forEach(s => { if (s && s.corsBypass) add(s.url); });
+    var models = [];
+    try {
+      models = Store.getModels() || [];
+    } catch (e) {
+      models = [];
+    }
+    models.forEach(function (m) {
+      if (m && m.corsBypass) add(m.baseUrl);
+    });
+    var servers = [];
+    try {
+      servers = Store.getMcpServers ? Store.getMcpServers() || [] : [];
+    } catch (e) {
+      servers = [];
+    }
+    servers.forEach(function (s) {
+      if (s && s.corsBypass) add(s.url);
+    });
 
     // 第三类：`withOrigins()` 期间临时纳入的来源（仅测试用，随调随收）
     transientOrigins.forEach(add);
-
     return out;
   }
 
   /** 只要 origin（供**旧脚本**使用；新脚本用 bypassScopes 的路径级信息） */
   function bypassOrigins() {
-    const seen = [];
-    bypassScopes().forEach(e => {
-      const i = e.indexOf('/', 8);          // 'https://host' 之后第一个斜杠
-      const o = i > 0 ? e.slice(0, i) : e;
+    var seen = [];
+    bypassScopes().forEach(function (e) {
+      var i = e.indexOf('/', 8); // 'https://host' 之后第一个斜杠
+      var o = i > 0 ? e.slice(0, i) : e;
       if (seen.indexOf(o) < 0) seen.push(o);
     });
     return seen;
@@ -303,8 +333,12 @@
    */
   function shouldBypass(url) {
     if (!connected()) return false;
-    let origin;
-    try { origin = new global.URL(url, global.location.href).origin; } catch (e) { return false; }
+    var origin;
+    try {
+      origin = new global.URL(url, global.location.href).origin;
+    } catch (e) {
+      return false;
+    }
     return bypassOrigins().indexOf(origin) >= 0;
   }
 
@@ -328,33 +362,41 @@
    * @returns {Promise<any>} fn 的结果
    */
   function withOrigins(urls, fn) {
-    const added = [];
-    (urls || []).forEach(raw => {
+    var added = [];
+    (urls || []).forEach(function (raw) {
       if (!raw) return;
       try {
-        const o = new global.URL(raw, global.location.href).origin;
+        var o = new global.URL(raw, global.location.href).origin;
         if (o && o !== 'null' && transientOrigins.indexOf(o) < 0) {
           transientOrigins.push(o);
           added.push(o);
         }
-      } catch (e) { /* 地址还没填好：那就没有可放行的来源 */ }
+      } catch (e) {/* 地址还没填好：那就没有可放行的来源 */}
     });
     // 脚本侧还有一道独立校验，白名单变了要同步过去，否则会被它拒掉
     if (added.length) syncOrigins();
-
-    const release = () => {
+    var release = function release() {
       if (!added.length) return;
-      added.forEach(o => {
-        const i = transientOrigins.indexOf(o);
+      added.forEach(function (o) {
+        var i = transientOrigins.indexOf(o);
         if (i >= 0) transientOrigins.splice(i, 1);
       });
       added.length = 0;
       syncOrigins();
     };
-
-    let p;
-    try { p = Promise.resolve(fn()); } catch (e) { p = Promise.reject(e); }
-    return p.then(v => { release(); return v; }, e => { release(); throw e; });
+    var p;
+    try {
+      p = Promise.resolve(fn());
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    return p.then(function (v) {
+      release();
+      return v;
+    }, function (e) {
+      release();
+      throw e;
+    });
   }
 
   /**
@@ -364,7 +406,7 @@
    */
   function nativeFetchBlockedReason(url) {
     if (!isMixedContent(url)) return '';
-    if (connected()) return '';               // 已连接 → 会被转发，不受影响
+    if (connected()) return ''; // 已连接 → 会被转发，不受影响
     return 'mixed-content';
   }
 
@@ -372,8 +414,8 @@
 
   /** 读取脚本写在 <html> 上的标记（脚本先于页面执行时也认） */
   function detectAttr() {
-    const root = doc.documentElement;
-    const ver = root.getAttribute('data-lynkllm-enhancer');
+    var root = doc.documentElement;
+    var ver = root.getAttribute('data-lynkllm-enhancer');
     if (!ver) return false;
     scriptVersion = ver;
     if (root.getAttribute('data-lynkllm-enhancer-connected') === '1') {
@@ -388,7 +430,7 @@
 
   /** 主动发起一次连接请求（脚本收到后会弹确认框，或直接用已存的授权放行） */
   function connect() {
-    const found = detectAttr();
+    var found = detectAttr();
     if (found && state === 'connected') {
       // 已连上：不再弹确认框，但仍要把**最新的白名单**同步过去。
       // 否则「连上之后又给某个模型开了绕过开关」会被脚本按旧白名单拒掉，
@@ -398,7 +440,9 @@
     }
     if (found && state === 'declined') {
       // 用户明确拒绝过：不再重复弹确认框，但脚本仍可凭已保存的授权主动连上
-      emitConnect({ silent: true });
+      emitConnect({
+        silent: true
+      });
       return;
     }
     setState(found ? 'connecting' : 'off');
@@ -411,7 +455,13 @@
    */
   function syncOrigins() {
     if (!scriptVersion) return;
-    emit(EV.connect, { version: PAGE_VERSION, origins: bypassOrigins(), scopes: bypassScopes(), silent: true, update: true });
+    emit(EV.connect, {
+      version: PAGE_VERSION,
+      origins: bypassOrigins(),
+      scopes: bypassScopes(),
+      silent: true,
+      update: true
+    });
   }
 
   /**
@@ -421,7 +471,7 @@
    * 的必要配套安全措施。
    */
   function emitConnect(extra) {
-    const payload = {
+    var payload = {
       version: PAGE_VERSION,
       href: global.location.href,
       origins: bypassOrigins(),
@@ -433,9 +483,11 @@
          为什么不在脚本里直接读 <html lang>？因为脚本跑在 document-start，
          那时应用还没把 lang 改成用户选的语言（index.html 里静态是 zh-CN）。
          握手发生在应用启动之后，这时读到的才是真语言 —— 所以走握手传递最准。 */
-      lang: (global.I18N && global.I18N.lang) || ''
+      lang: global.I18N && global.I18N.lang || ''
     };
-    if (extra) Object.keys(extra).forEach(k => { payload[k] = extra[k]; });
+    if (extra) Object.keys(extra).forEach(function (k) {
+      payload[k] = extra[k];
+    });
     emit(EV.connect, payload);
   }
 
@@ -452,37 +504,38 @@
   function request(url, init) {
     init = init || {};
     if (!connected()) return Promise.reject(makeErr('enhancer-not-connected', 'enhancer offline'));
-
-    const id = uid();
-    const headers = normalizeHeaders(init.headers);
-    const body = typeof init.body === 'string' ? init.body : (init.body == null ? null : null);
+    var id = uid();
+    var headers = normalizeHeaders(init.headers);
+    var body = typeof init.body === 'string' ? init.body : init.body == null ? null : null;
     if (init.body != null && typeof init.body !== 'string') {
       // 桥只支持字符串体（本项目所有请求都是 JSON 字符串）；其它类型不冒险转发
       return Promise.reject(makeErr('enhancer-unsupported-body', 'body must be a string'));
     }
-
-    let controllerRef = null;
-    const stream = new global.ReadableStream({
-      start(c) { controllerRef = c; }
+    var controllerRef = null;
+    var stream = new global.ReadableStream({
+      start: function start(c) {
+        controllerRef = c;
+      }
     });
-
-    return new Promise((resolve, reject) => {
+    return new Promise(function (resolve, reject) {
       // ⚠️ 三个「只做一次」的标志必须分开。早期版本用一个共用的 settled 守卫，
       // 结果 meta 一到达就把 settled 置位，随后 end 被守卫挡掉、ReadableStream
       // 永远不 close —— 表现是「响应头/分片都收到了，但读正文永远不结束」。
-      let resolved = false;   // Response 已交出
-      let closed = false;     // 流已关闭
+      var resolved = false; // Response 已交出
+      var closed = false; // 流已关闭
 
-      const drop = () => { delete pending[id]; };
+      var drop = function drop() {
+        delete pending[id];
+      };
 
       /* 本次转发累计收到的字节数（L5 的内存护栏） */
-      let received = 0;
+      var received = 0;
       pending[id] = {
         // 必须等脚本回报「响应头」之后再构造 Response —— Response 的 status
         // 一旦构造就定死，先给 200 再想改成 401 是做不到的，而 api.js 要靠
         // res.ok / res.status 判断成败。分片比 meta 早到不会丢：
         // ReadableStream 内部会排队缓冲，等下游接上读取器再吐出。
-        meta: (m) => {
+        meta: function meta(m) {
           if (resolved) return;
           resolved = true;
           try {
@@ -497,15 +550,20 @@
             reject(makeErr('enhancer-bad-response', String(e && e.message || e)));
           }
         },
-        err: (err) => {
+        err: function err(_err) {
           if (closed) return;
           closed = true;
           drop();
-          try { controllerRef.error(err); } catch (e) { /* noop */ }
+          try {
+            controllerRef.error(_err);
+          } catch (e) {/* noop */}
           // meta 还没来就失败 → 直接把 Promise 打回；已经 resolve 过则只让流报错
-          if (!resolved) { resolved = true; reject(err); }
+          if (!resolved) {
+            resolved = true;
+            reject(_err);
+          }
         },
-        chunk: (bytes) => {
+        chunk: function chunk(bytes) {
           if (closed) return;
           /* ⚠️ 第 21 轮安全（L5）：给**单次转发**的字节数封顶。
              审查报告指出这 5 个 document 事件监听不校验发送者，同页脚本可以伪造
@@ -515,24 +573,32 @@
              而 C3 的 fail-closed 已经把那条前置条件掐掉）。
              但**内存**是实打实的：伪造的 chunk 能让这次请求无限堆积。
              超过上限就**中断这次转发并如实报错**，宁可让请求失败，也不能拖垮页面。 */
-          received += (bytes && bytes.length) || 0;
+          received += bytes && bytes.length || 0;
           if (received > MAX_FORWARD_BYTES) {
-            const err = makeErr('enhancer-too-large',
-              '转发内容超过上限（' + Math.round(MAX_FORWARD_BYTES / 1048576) + ' MB），已中断');
+            var err = makeErr('enhancer-too-large', '转发内容超过上限（' + Math.round(MAX_FORWARD_BYTES / 1048576) + ' MB），已中断');
             if (closed) return;
             closed = true;
             drop();
-            try { controllerRef.error(err); } catch (e) { /* noop */ }
-            if (!resolved) { resolved = true; reject(err); }
+            try {
+              controllerRef.error(err);
+            } catch (e) {/* noop */}
+            if (!resolved) {
+              resolved = true;
+              reject(err);
+            }
             return;
           }
-          try { controllerRef.enqueue(bytes); } catch (e) { /* 下游已取消 */ }
+          try {
+            controllerRef.enqueue(bytes);
+          } catch (e) {/* 下游已取消 */}
         },
-        end: () => {
+        end: function end() {
           if (closed) return;
           closed = true;
           drop();
-          try { controllerRef.close(); } catch (e) { /* noop */ }
+          try {
+            controllerRef.close();
+          } catch (e) {/* noop */}
         }
       };
 
@@ -545,48 +611,60 @@
           reject(makeErr('aborted', 'aborted'));
           return;
         }
-        init.signal.addEventListener('abort', () => {
-          emit(EV.abort, { id });
+        init.signal.addEventListener('abort', function () {
+          emit(EV.abort, {
+            id: id
+          });
           if (closed) return;
           closed = true;
           drop();
-          try { controllerRef.error(makeErr('aborted', 'aborted')); } catch (e) { /* noop */ }
-          if (!resolved) { resolved = true; reject(makeErr('aborted', 'aborted')); }
-        }, { once: true });
+          try {
+            controllerRef.error(makeErr('aborted', 'aborted'));
+          } catch (e) {/* noop */}
+          if (!resolved) {
+            resolved = true;
+            reject(makeErr('aborted', 'aborted'));
+          }
+        }, {
+          once: true
+        });
       }
-
       emit(EV.request, {
-        id,
-        url,
+        id: id,
+        url: url,
         method: (init.method || 'GET').toUpperCase(),
-        headers,
-        body,
+        headers: headers,
+        body: body,
         pageVersion: PAGE_VERSION
       });
     });
   }
-
   function normalizeHeaders(h) {
-    const out = {};
+    var out = {};
     if (!h) return out;
     if (typeof global.Headers !== 'undefined' && h instanceof global.Headers) {
-      h.forEach((v, k) => { out[k] = v; });
+      h.forEach(function (v, k) {
+        out[k] = v;
+      });
       return out;
     }
     if (Array.isArray(h)) {
-      h.forEach(pair => { if (pair && pair.length === 2) out[pair[0]] = pair[1]; });
+      h.forEach(function (pair) {
+        if (pair && pair.length === 2) out[pair[0]] = pair[1];
+      });
       return out;
     }
-    Object.keys(h).forEach(k => { out[k] = String(h[k]); });
+    Object.keys(h).forEach(function (k) {
+      out[k] = String(h[k]);
+    });
     return out;
   }
 
   /* 单次转发允许的累计字节数上限。模型回答 + 长推理偶尔到几十 MB，
      128MB 足够宽松；再大就该怀疑是被伪造/失控了。 */
-  const MAX_FORWARD_BYTES = 128 * 1024 * 1024;
-
+  var MAX_FORWARD_BYTES = 128 * 1024 * 1024;
   function makeErr(code, message) {
-    const e = new Error(message || code);
+    var e = new Error(message || code);
     e.code = code;
     return e;
   }
@@ -594,45 +672,38 @@
   /* ---------- 来自脚本的消息 ---------- */
 
   function bind() {
-    doc.addEventListener(EV.state, ev => {
-      const d = parseDetail(ev);
+    doc.addEventListener(EV.state, function (ev) {
+      var d = parseDetail(ev);
       if (!d) return;
       if (d.state === 'ready') {
         // 脚本先于页面就绪：立刻回一次握手，别等页面自己的启动时序
         if (docsReady()) emitConnect();
         return;
       }
-      if (d.state === 'connected') setState('connected', d.version);
-      else if (d.state === 'declined') setState('declined', d.version || scriptVersion);
-      else if (d.state === 'pending') setState('connecting', d.version || scriptVersion);
-      else setState('off', d.version || '');
+      if (d.state === 'connected') setState('connected', d.version);else if (d.state === 'declined') setState('declined', d.version || scriptVersion);else if (d.state === 'pending') setState('connecting', d.version || scriptVersion);else setState('off', d.version || '');
     });
-
-    doc.addEventListener(EV.meta, ev => {
-      const d = parseDetail(ev);
+    doc.addEventListener(EV.meta, function (ev) {
+      var d = parseDetail(ev);
       if (!d || !d.id) return;
-      const p = pending[d.id];
+      var p = pending[d.id];
       if (p) p.meta(d);
     });
-
-    doc.addEventListener(EV.chunk, ev => {
-      const d = parseDetail(ev);
+    doc.addEventListener(EV.chunk, function (ev) {
+      var d = parseDetail(ev);
       if (!d || !d.id || typeof d.data !== 'string') return;
-      const p = pending[d.id];
+      var p = pending[d.id];
       if (p) p.chunk(b64ToBytes(d.data));
     });
-
-    doc.addEventListener(EV.end, ev => {
-      const d = parseDetail(ev);
+    doc.addEventListener(EV.end, function (ev) {
+      var d = parseDetail(ev);
       if (!d || !d.id) return;
-      const p = pending[d.id];
+      var p = pending[d.id];
       if (p) p.end();
     });
-
-    doc.addEventListener(EV.error, ev => {
-      const d = parseDetail(ev);
+    doc.addEventListener(EV.error, function (ev) {
+      var d = parseDetail(ev);
       if (!d || !d.id) return;
-      const p = pending[d.id];
+      var p = pending[d.id];
       if (p) p.err(makeErr(d.code || 'enhancer-error', d.message || 'enhancer request failed'));
     });
   }
@@ -644,12 +715,16 @@
    * api.js 里 9 处 fetch 都换成它，语义与 fetch 完全一致。
    */
   function httpFetch(url, init) {
-    if (shouldBypass(url)) return request(url, init).catch(err => {
+    if (shouldBypass(url)) return request(url, init).catch(function (err) {
       // 桥失败时如实抛出 —— 不要静默退回 fetch：那会让「绕过 CORS」变成
       // 「有时候能通有时候不能通」，用户无从判断。错误信息里带上提示。
       /* ⚠️ 第 20 轮：原先这里是硬编码中文后缀，英文界面下错误尾巴是中文 */
-      let suffix;
-      try { suffix = (global.I18N && global.I18N.t) ? global.I18N.t('errForwardFailed') : ''; } catch (e) { suffix = ''; }
+      var suffix;
+      try {
+        suffix = global.I18N && global.I18N.t ? global.I18N.t('errForwardFailed') : '';
+      } catch (e) {
+        suffix = '';
+      }
       if (suffix) err.message = err.message + suffix;
       throw err;
     });
@@ -664,40 +739,41 @@
     bind();
     detectAttr();
   }
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);
-  else init();
-
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);else init();
   global.Enhancer = {
-    EV,
-    bind,
-    TM_LINKS,
-    SCRIPT_FILE,
-    INSTALL_URL,
-    PAGE_VERSION,
-    detectAttr,
-    connect,
-    syncOrigins,
-    onChange,
-    getState,
-    getScriptVersion,
-    connected,
-    bypassOrigins,
-    bypassScopes,
-    shouldBypass,
-    withOrigins,
-    isMixedContent,
-    mustRoute,
-    nativeFetchBlockedReason,
-    request,
-    httpFetch,
-    /** 给设置页用：把脚本地址完整拼出来（私有部署时自动跟随当前站点） */
-    scriptUrl() {
+    EV: EV,
+    bind: bind,
+    TM_LINKS: TM_LINKS,
+    SCRIPT_FILE: SCRIPT_FILE,
+    INSTALL_URL: INSTALL_URL,
+    PAGE_VERSION: PAGE_VERSION,
+    detectAttr: detectAttr,
+    connect: connect,
+    syncOrigins: syncOrigins,
+    onChange: onChange,
+    getState: getState,
+    getScriptVersion: getScriptVersion,
+    connected: connected,
+    bypassOrigins: bypassOrigins,
+    bypassScopes: bypassScopes,
+    shouldBypass: shouldBypass,
+    withOrigins: withOrigins,
+    isMixedContent: isMixedContent,
+    mustRoute: mustRoute,
+    nativeFetchBlockedReason: nativeFetchBlockedReason,
+    request: request,
+    httpFetch: httpFetch,
+    /** 给设置页用：把脚本地址完整拼出来（私有部署时自动跟随当前站点） */scriptUrl: function scriptUrl() {
       return global.location.origin + '/' + SCRIPT_FILE;
     },
     /** 脚本版本自检（连上时自动跑一次，也可手动调） */
-    checkScriptVersion,
+    checkScriptVersion: checkScriptVersion,
     /** true=已最新 / false=有新版 / null=未知 */
-    isScriptUpToDate: () => scriptUpToDate,
-    getLatestScriptVersion: () => latestScriptVersion
+    isScriptUpToDate: function isScriptUpToDate() {
+      return scriptUpToDate;
+    },
+    getLatestScriptVersion: function getLatestScriptVersion() {
+      return latestScriptVersion;
+    }
   };
 })(window);

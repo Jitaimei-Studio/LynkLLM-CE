@@ -6,12 +6,12 @@
 
 A lightweight BYOK AI chat web client.
 
-<a href="https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/LICENSE"><img src="https://img.shields.io/github/license/gongzihanyoyo/LynkLLM-CE" alt="MIT License" /></a>
-<a href="https://github.com/gongzihanyoyo/LynkLLM-CE/releases"><img src="https://img.shields.io/github/release/gongzihanyoyo/LynkLLM-CE" alt="Latest" /></a>
+<a href="https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Jitaimei-Studio/LynkLLM-CE" alt="MIT License" /></a>
+<a href="https://github.com/Jitaimei-Studio/LynkLLM-CE/releases"><img src="https://img.shields.io/github/release/Jitaimei-Studio/LynkLLM-CE" alt="Latest" /></a>
 
 by [**Jitaimei Studio**](https://www.jitaimei.top)
 
-**English** | [简体中文](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/README.CN.md)
+**English** | [简体中文](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/README.CN.md)
 
 </div>
 
@@ -50,12 +50,12 @@ by [**Jitaimei Studio**](https://www.jitaimei.top)
 ## Precautions
 
 - For some APIs with CORS or mixed content limits, please [install the enhancer script](https://www.tampermonkey.net/script_installation.php#url=https://lynkllm-ce.pages.dev/LynkLLM-CE-Enhancer.user.js).
-- We have included a script from [`busuanzi.cc`](https://www.busuanzi.cc) in [`index.html`](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/index.html) to collect visitor statistics (no private information will be uploaded). If you mind, please self-host and remove the relevant code.
+- We have included a script from [`busuanzi.cc`](https://www.busuanzi.cc) in [`index.html`](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/index.html) to collect visitor statistics (no private information will be uploaded). If you mind, please self-host and remove the relevant code.
 - When exporting a single conversation as a Markdown file, your images will be anonymously uploaded to [Boltp.com](https://www.boltp.com) for free hosting for 30 days (if the conversation contains image data).
 
 ## License
 
-[MIT License](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/LICENSE)
+[MIT License](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/LICENSE)
 
 ## Disclaimer
 

@@ -70,9 +70,13 @@
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-.md li:has(> .task-check) { list-style: none; margin-left: -1.4em; }
-.md li:has(> .task-check.is-done) { color: var(--text-muted); }
-.md li:has(> .task-check.is-done) > :not(.task-check) { text-decoration: line-through; text-decoration-color: var(--text-muted); }
+/* ⚠️ 这里原来是 `:has(> .task-check)`。:has() 要到 Chrome 105 / Safari 15.4 才支持，
+   老内核会把整条规则丢掉（任务项带项目符号、完成项没有删除线）。
+   现在由 markdown.js 的 markTaskItems() 给 <li> 补 .task-item / .is-done，
+   改用最普通的后代选择器 —— 效果完全一致，且不会因为选择器不支持而失效。 */
+.md li.task-item { list-style: none; margin-left: -1.4em; }
+.md li.task-item.is-done { color: var(--text-muted); }
+.md li.task-item.is-done > :not(.task-check) { text-decoration: line-through; text-decoration-color: var(--text-muted); }
 
 /* 引用 */
 .md blockquote {

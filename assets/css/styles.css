@@ -164,7 +164,7 @@ img { max-width: 100%; }
 
 /* ---------- 启动动画 ---------- */
 .boot-loading {
-  position: fixed; inset: 0;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 16px;
   background: var(--bg); z-index: 9999;
@@ -386,7 +386,7 @@ html[data-glass="on"] .conv-item .conv-item-actions > .icon-btn.tiny:hover {
 .side-btn i { font-size: 15px; }
 
 .sidebar-backdrop {
-  position: fixed; inset: 0;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   background: var(--bg-overlay);
   z-index: 60;
   backdrop-filter: blur(2px);
@@ -574,7 +574,9 @@ html[data-glass="on"] .conv-item .conv-item-actions > .icon-btn.tiny:hover {
 }
 .gen-image {
   position: relative;
-  width: min(340px, 100%);
+  /* min() 是 Chrome 79+ 才有的函数式长度；老内核会丢弃整条声明 → 图片宽度塌掉，
+     所以先写一条老写法兜底，再写 min() 让新内核取更精确的值。下同。 */
+  width: 340px; max-width: 100%; width: min(340px, 100%);
   aspect-ratio: 1 / 1;          /* 具体比例由 JS 按所选分辨率覆盖 */
   max-height: 420px;
   border: 1px solid var(--border);
@@ -591,14 +593,14 @@ html[data-glass="on"] .conv-item .conv-item-actions > .icon-btn.tiny:hover {
 }
 .gen-image.is-pending::after {
   content: '';
-  position: absolute; inset: 0;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   background: linear-gradient(100deg, transparent 20%, var(--bg-hover) 50%, transparent 80%);
   background-size: 220% 100%;
   animation: shimmer 1.3s linear infinite;
 }
 .gen-image.is-missing::after {
   content: '图片已丢失';
-  position: absolute; inset: 0;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   display: grid; place-items: center;
   font-size: var(--fs-xs); color: var(--text-muted);
   background: var(--bg-soft);
@@ -652,7 +654,7 @@ html[data-glass="on"] .conv-item .conv-item-actions > .icon-btn.tiny:hover {
    （.modal 已是 overflow:hidden + max-height:100vh-36px）。
    56vh 在窄屏（手机横屏）也够用，且一定小于弹窗可用高度。 */
 .announce-body {
-  max-height: min(56vh, 520px);
+  max-height: 56vh; max-height: min(56vh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;      /* 给滚动条留一点空隙，避免贴字 */
@@ -926,7 +928,7 @@ html[data-glass="on"] .conv-item .conv-item-actions > .icon-btn.tiny:hover {
    弹窗 / 通用控件
    ========================================================================== */
 .modal-backdrop {
-  position: fixed; inset: 0;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   background: var(--bg-overlay);
   display: flex; align-items: center; justify-content: center;
   z-index: 200; padding: 18px;
@@ -1157,7 +1159,7 @@ html[data-glass="on"] .github-link:hover { background: var(--glass-bg-inner); }
    · 原生 select 保留在 DOM（作为值/选项/change 的数据源）但视觉隐藏、不可点；
    · 上面盖一个 .ui-select-trigger 按钮，点开的是页面内自建的浮层列表。 */
 .ui-select-native {
-  position: absolute; inset: 0;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
   width: 100%; height: 100%;
   opacity: 0; pointer-events: none;
 }
@@ -1320,7 +1322,11 @@ html[data-glass="on"] .github-link:hover { background: var(--glass-bg-inner); }
   min-width: 0;
 }
 .check-grid .check-row:hover { border-color: var(--border-strong); }
-.check-grid .check-row:has(input:checked) {
+/* 选中态：`:has()` 是 Chrome 105 / Safari 15.4 才有的选择器，老内核会整条丢弃。
+   settings.js 里同时给行加了 .is-checked（并在 change 时同步），两条一起写，
+   新老内核都能显示「这一项被选中了」。 */
+.check-grid .check-row:has(input:checked),
+.check-grid .check-row.is-checked {
   border-color: var(--brand); background: var(--brand-soft);
 }
 /* 预置项文字较长时允许换行，避免被省略号截断 */
@@ -1523,11 +1529,11 @@ html[data-theme="dark"] .model-logo-img.is-mono { filter: invert(1) brightness(1
    Popover（模型/思考强度选择）
    ========================================================================== */
 .popover-layer {
-  position: fixed; inset: 0; z-index: 150;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 150;
 }
 .popover {
   position: absolute;
-  min-width: 210px; max-width: min(340px, calc(100vw - 24px));
+  min-width: 210px; max-width: calc(100vw - 24px); max-width: min(340px, calc(100vw - 24px));
   max-height: 340px; overflow-y: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -1538,7 +1544,7 @@ html[data-theme="dark"] .model-logo-img.is-mono { filter: invert(1) brightness(1
   scrollbar-width: thin;
 }
 @keyframes popIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.popover.popover-tall { max-height: min(74vh, 580px); }
+.popover.popover-tall { max-height: 74vh; max-height: min(74vh, 580px); }
 .popover.closing { animation: popOut .15s var(--ease) forwards; pointer-events: none; }
 @keyframes popOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(5px) scale(.98); } }
 .popover.up { transform-origin: bottom center; }
@@ -1591,7 +1597,7 @@ html[data-theme="dark"] .model-logo-img.is-mono { filter: invert(1) brightness(1
 }
 .toast {
   display: flex; align-items: center; gap: 9px;
-  min-width: 190px; max-width: min(440px, calc(100vw - 24px));
+  min-width: 190px; max-width: calc(100vw - 24px); max-width: min(440px, calc(100vw - 24px));
   padding: 10px 14px;
   border-radius: var(--radius);
   background: var(--bg-elevated);
@@ -1617,7 +1623,7 @@ html[data-theme="dark"] .model-logo-img.is-mono { filter: invert(1) brightness(1
    Lightbox
    ========================================================================== */
 .lightbox {
-  position: fixed; inset: 0; z-index: 400;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 400;
   background: rgba(0, 0, 0, .86);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
@@ -1676,8 +1682,8 @@ body.lb-open { overflow: hidden; }
 
 .preview-modal {
   display: flex; flex-direction: column;
-  width: min(1180px, 100%);
-  height: min(860px, 100%);
+  width: 100%; max-width: 1180px; width: min(1180px, 100%);
+  height: 100%; max-height: 860px; height: min(860px, 100%);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1733,8 +1739,8 @@ body.lb-open { overflow: hidden; }
 
   .sidebar {
     position: fixed; top: 0; bottom: 0; left: 0;
-    width: min(84vw, 320px);
-    min-width: 0; max-width: none;
+    width: 84vw; max-width: 320px; width: min(84vw, 320px);
+    min-width: 0;
     z-index: 70;
     transform: translateX(-102%);
     box-shadow: var(--shadow-lg);
@@ -1744,7 +1750,7 @@ body.lb-open { overflow: hidden; }
 
   /* 移动端不支持拖拽调宽 */
   .sidebar-resizer { display: none; }
-  html[data-sidebar-fixed="1"] .sidebar { width: min(84vw, 320px); min-width: 0; max-width: none; }
+  html[data-sidebar-fixed="1"] .sidebar { width: 84vw; max-width: 320px; width: min(84vw, 320px); min-width: 0; }
   body.resizing { cursor: default; }
 
   .msg-row { padding: 0 14px; }
@@ -1778,7 +1784,7 @@ body.lb-open { overflow: hidden; }
   .chip-btn.model-chip #modelChipText { max-width: 96px; }
   .modal-backdrop { padding: 0; align-items: flex-end; }
   .modal {
-    max-height: 92dvh;
+    max-height: 92vh; max-height: 92dvh;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     max-width: 100% !important;
   }
@@ -1800,7 +1806,7 @@ body.lb-open { overflow: hidden; }
 /* 横屏矮屏 */
 @media (max-height: 520px) and (orientation: landscape) {
   .composer-input { max-height: 110px; }
-  .modal { max-height: 96dvh; }
+  .modal { max-height: 96vh; max-height: 96dvh; }
 }
 
 /* 高对比度偏好 */
@@ -1828,7 +1834,7 @@ body.lb-open { overflow: hidden; }
 
 /* 拖拽上传提示 */
 .drop-overlay {
-  position: fixed; inset: 0; z-index: 190;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 190;
   display: flex; align-items: center; justify-content: center;
   background: var(--bg-overlay);
   backdrop-filter: blur(3px);
@@ -2291,6 +2297,11 @@ html[data-glass="on"] :is(.segmented, .subtabs) button.active:not(.messages *):n
 html[data-glass="on"] :is(.check-grid .check-row:has(input:checked)):not(.messages *):not(.model-list *) {
   background: var(--brand-soft);
 }
+/* ⚠️ 老内核（没有 :is() / :has()）上，上面这条会被整条丢弃，于是玻璃态下
+   「选中的档位」只剩 `.check-grid .check-row.is-checked` 给的品牌色描边
+   （底色仍由上面那条 `--glass-bg-ctl` 接管 —— 它的权重是 5 个 class，
+   想压过它就得再堆 :not()，而那同样是老内核不认的写法，得不偿失）。
+   描边 + 文字颜色已经足够区分「选中 / 未选中」，这里不再重复声明背景。 */
 
 /* 语义色按钮 / 状态不受玻璃底色覆盖：实心品牌按钮、危险按钮、幽灵按钮、
    关掉联网搜索的 chip、打开状态的开关，各自保留原本的颜色语义。 */
@@ -2582,7 +2593,7 @@ html[data-fx="on"] .sidebar-backdrop {
 .menu-sub-head.menu-open { background: var(--bg-hover); }
 /* 二级浮层：宽度由 JS 给，纵向可滚（子项多时别把屏幕撑破） */
 .popover.popover-sub {
-  max-height: min(60vh, 420px);
+  max-height: 60vh; max-height: min(60vh, 420px);
   box-shadow: var(--shadow-lg);
 }
 .popover.popover-sub .popover-label { padding-top: 5px; }

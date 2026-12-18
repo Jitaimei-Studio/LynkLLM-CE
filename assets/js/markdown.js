@@ -1,6 +1,7 @@
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 /* ==========================================================================
    LynkLLM CE — Markdown / 富文本渲染
-   依赖（均为可选，按需从 CDN 懒加载）：
+   依赖（均为可选，按需懒加载；全部随项目分发在 assets/vendor/，离线可用）：
      marked      — Markdown 解析
      DOMPurify   — HTML 净化（防 XSS）
      highlight.js— 代码高亮
@@ -11,15 +12,14 @@
 (function (global) {
   'use strict';
 
-  const doc = global.document;
+  var doc = global.document;
 
   /* 数学公式文本前缀：绕过 HTML 净化对自定义属性的清洗 */
-  const MATH_PREFIX = '\u2063MATH:';
+  var MATH_PREFIX = "\u2063MATH:";
 
   /* 支持在弹窗内直接预览的代码块语言 */
-  const PREVIEW_LANGS = ['html', 'htm', 'xhtml'];
-
-  const state = {
+  var PREVIEW_LANGS = ['html', 'htm', 'xhtml'];
+  var state = {
     marked: null,
     DOMPurify: null,
     hljs: null,
@@ -32,99 +32,95 @@
   /* ---------- 通用脚本加载 ---------- */
   function loadScript(src) {
     if (state.loading[src]) return state.loading[src];
-    state.loading[src] = new Promise((resolve, reject) => {
-      const el = doc.createElement('script');
+    state.loading[src] = new Promise(function (resolve, reject) {
+      var el = doc.createElement('script');
       el.src = src;
       el.async = true;
-      el.onload = () => resolve(true);
-      el.onerror = () => { delete state.loading[src]; reject(new Error('load failed: ' + src)); };
+      el.onload = function () {
+        return resolve(true);
+      };
+      el.onerror = function () {
+        delete state.loading[src];
+        reject(new Error('load failed: ' + src));
+      };
       doc.head.appendChild(el);
     });
     return state.loading[src];
   }
-
-  const CDN = {
-    marked: [
-      'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
-      'https://unpkg.com/marked@12.0.2/marked.min.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js'
-    ],
-    dompurify: [
-      'https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js',
-      'https://unpkg.com/dompurify@3.1.6/dist/purify.min.js'
-    ],
-    hljs: [
-      'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js',
-      'https://unpkg.com/@highlightjs/cdn-assets@11.9.0/highlight.min.js'
-    ],
-    katex: [
-      'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js',
-      'https://unpkg.com/katex@0.16.9/dist/katex.min.js'
-    ],
-    mermaid: [
-      'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js',
-      'https://unpkg.com/mermaid@10.9.1/dist/mermaid.min.js'
-    ]
+  /* 第三方库全部随项目分发（assets/vendor/，版本 / 许可证见 assets/vendor/NOTICE.md），
+     不再经过任何外部 CDN —— 断网、内网、子目录部署都能直接加载。
+     路径相对 index.html；loadScript 返回 Promise<boolean>（失败时 reject）。 */
+  var VENDOR = {
+    marked: 'assets/vendor/marked/marked.min.js',
+    dompurify: 'assets/vendor/dompurify/purify.min.js',
+    hljs: 'assets/vendor/highlightjs/highlight.min.js',
+    katex: 'assets/vendor/katex/katex.min.js',
+    mermaid: 'assets/vendor/mermaid/mermaid.min.js'
   };
-
-  function loadFirst(urls) {
-    let p = Promise.reject(new Error('no url'));
-    urls.forEach(u => {
-      p = p.catch(() => loadScript(u));
-    });
-    return p;
-  }
-
   function ensureMarked() {
     if (state.marked) return Promise.resolve(state.marked);
-    if (global.marked) { state.marked = global.marked; return Promise.resolve(state.marked); }
-    return loadFirst(CDN.marked).then(() => {
+    if (global.marked) {
+      state.marked = global.marked;
+      return Promise.resolve(state.marked);
+    }
+    return loadScript(VENDOR.marked).then(function () {
       state.marked = global.marked || null;
       console.info('[markdown] marked 就绪');
       return state.marked;
     });
   }
-
   function ensurePurify() {
     if (state.DOMPurify) return Promise.resolve(state.DOMPurify);
-    if (global.DOMPurify) { state.DOMPurify = global.DOMPurify; return Promise.resolve(state.DOMPurify); }
-    return loadFirst(CDN.dompurify).then(() => {
+    if (global.DOMPurify) {
+      state.DOMPurify = global.DOMPurify;
+      return Promise.resolve(state.DOMPurify);
+    }
+    return loadScript(VENDOR.dompurify).then(function () {
       state.DOMPurify = global.DOMPurify || null;
       return state.DOMPurify;
-    }).catch(() => null);
+    }).catch(function () {
+      return null;
+    });
   }
-
   function ensureHljs() {
     if (state.hljs) return Promise.resolve(state.hljs);
-    if (global.hljs) { state.hljs = global.hljs; return Promise.resolve(state.hljs); }
-    return loadFirst(CDN.hljs).then(() => {
+    if (global.hljs) {
+      state.hljs = global.hljs;
+      return Promise.resolve(state.hljs);
+    }
+    return loadScript(VENDOR.hljs).then(function () {
       state.hljs = global.hljs || null;
       return state.hljs;
-    }).catch(() => null);
+    }).catch(function () {
+      return null;
+    });
   }
-
   function ensureKatex() {
     if (state.katex) return Promise.resolve(state.katex);
-    if (global.katex) { state.katex = global.katex; return Promise.resolve(state.katex); }
-    return loadFirst(CDN.katex).then(() => {
+    if (global.katex) {
+      state.katex = global.katex;
+      return Promise.resolve(state.katex);
+    }
+    return loadScript(VENDOR.katex).then(function () {
       state.katex = global.katex || null;
       return state.katex;
-    }).catch(() => null);
+    }).catch(function () {
+      return null;
+    });
   }
-
   function ensureMermaid() {
     if (state.mermaid) return Promise.resolve(state.mermaid);
     if (global.mermaid) {
       state.mermaid = bootMermaid(global.mermaid);
       return Promise.resolve(state.mermaid);
     }
-    return loadFirst(CDN.mermaid).then(() => {
+    return loadScript(VENDOR.mermaid).then(function () {
       state.mermaid = global.mermaid ? bootMermaid(global.mermaid) : null;
       return state.mermaid;
-    }).catch(() => null);
+    }).catch(function () {
+      return null;
+    });
   }
-
   function bootMermaid(lib) {
     try {
       lib.initialize({
@@ -132,11 +128,18 @@
         securityLevel: 'strict',
         theme: doc.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'default',
         fontFamily: 'inherit',
-        flowchart: { htmlLabels: false, useMaxWidth: true },
-        er: { useMaxWidth: true },
-        gantt: { useMaxWidth: true }
+        flowchart: {
+          htmlLabels: false,
+          useMaxWidth: true
+        },
+        er: {
+          useMaxWidth: true
+        },
+        gantt: {
+          useMaxWidth: true
+        }
       });
-    } catch (e) { /* noop */ }
+    } catch (e) {/* noop */}
     return lib;
   }
 
@@ -148,86 +151,69 @@
   /* ---------- marked 扩展 ---------- */
 
   function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-
   function setupMarked(marked) {
     if (marked.__lynkPatched) return marked;
 
     // 关闭默认的 mangle / headerIds 兼容处理（不同版本 API 差异较大），
     // 使用自定义 renderer 全权接管。
-    const renderer = new marked.Renderer();
-
+    var renderer = new marked.Renderer();
     renderer.code = function (code, infostring, escaped) {
       // marked v5+ 传对象；v4- 传字符串
-      let text = code, lang = infostring;
-      if (code && typeof code === 'object') {
+      var text = code,
+        lang = infostring;
+      if (code && _typeof(code) === 'object') {
         text = code.text != null ? code.text : '';
         lang = code.lang || '';
       }
       text = text == null ? '' : String(text);
-      const raw = lang ? String(lang).trim() : '';
+      var raw = lang ? String(lang).trim() : '';
       // 支持 ```js title="x" 与 ```js {1,3} 之类的附加信息
-      const first = raw.split(/\s+/)[0] || '';
-      const langName = first.replace(/^\{.*\}$/, '').toLowerCase();
-      let title = '';
-      const tm = raw.match(/title=["']([^"']+)["']/);
+      var first = raw.split(/\s+/)[0] || '';
+      var langName = first.replace(/^\{.*\}$/, '').toLowerCase();
+      var title = '';
+      var tm = raw.match(/title=["']([^"']+)["']/);
       if (tm) title = tm[1];
-
       if (langName === 'mermaid') {
-        return '<div class="mermaid-block" data-mermaid="1"><pre class="mermaid-src">' +
-          escapeHtml(text) + '</pre></div>';
+        return '<div class="mermaid-block" data-mermaid="1"><pre class="mermaid-src">' + escapeHtml(text) + '</pre></div>';
       }
 
       // 可直接在弹窗内预览的代码块（HTML）
-      const previewable = PREVIEW_LANGS.indexOf(langName) >= 0;
-
-      const shownLang = langName || 'text';
-      const head = '<div class="md-codeblock' + (text.split('\n').length > 34 ? ' collapsible' : '') +
-        '"><div class="md-codeblock-head"><span class="md-codeblock-lang">' +
-        escapeHtml(title || shownLang) + '</span><span class="md-codeblock-tools">' +
-        (previewable ? '<button class="md-code-preview" type="button">__PREVIEWBTN__</button>' : '') +
-        '<button class="md-code-copy" type="button" title="' + escapeHtml(title || shownLang) +
-        '">__COPYBTN__</button></span></div>' +
-        '<pre><code class="language-' + escapeHtml(langName || 'plaintext') + '">' +
-        escapeHtml(text) + '</code></pre>' +
-        (text.split('\n').length > 34 ? '<button class="md-code-expand" type="button">__EXPAND__</button>' : '') +
-        '</div>';
+      var previewable = PREVIEW_LANGS.indexOf(langName) >= 0;
+      var shownLang = langName || 'text';
+      var head = '<div class="md-codeblock' + (text.split('\n').length > 34 ? ' collapsible' : '') + '"><div class="md-codeblock-head"><span class="md-codeblock-lang">' + escapeHtml(title || shownLang) + '</span><span class="md-codeblock-tools">' + (previewable ? '<button class="md-code-preview" type="button">__PREVIEWBTN__</button>' : '') + '<button class="md-code-copy" type="button" title="' + escapeHtml(title || shownLang) + '">__COPYBTN__</button></span></div>' + '<pre><code class="language-' + escapeHtml(langName || 'plaintext') + '">' + escapeHtml(text) + '</code></pre>' + (text.split('\n').length > 34 ? '<button class="md-code-expand" type="button">__EXPAND__</button>' : '') + '</div>';
       return head;
     };
-
     renderer.link = function (href, title, text) {
-      let h = href, t = title, body = text;
-      if (href && typeof href === 'object') {
-        h = href.href; t = href.title; body = href.text;
+      var h = href,
+        t = title,
+        body = text;
+      if (href && _typeof(href) === 'object') {
+        h = href.href;
+        t = href.title;
+        body = href.text;
       }
       /* 协议白名单：javascript: / vbscript: / data: 一律降级成 '#'（第 21 轮） */
-      const safeH = safeUrl(h, ['http', 'https', 'mailto'], true);
+      var safeH = safeUrl(h, ['http', 'https', 'mailto'], true);
       if (safeH === null) return '<span class="md-badlink">' + body + '</span>';
-      return '<a href="' + escapeHtml(safeH || '#') + '"' +
-        (t ? ' title="' + escapeHtml(t) + '"' : '') +
-        ' target="_blank" rel="noopener noreferrer nofollow">' + body + '</a>';
+      return '<a href="' + escapeHtml(safeH || '#') + '"' + (t ? ' title="' + escapeHtml(t) + '"' : '') + ' target="_blank" rel="noopener noreferrer nofollow">' + body + '</a>';
     };
-
     renderer.image = function (href, title, text) {
-      let h = href, t = title, alt = text;
-      if (href && typeof href === 'object') {
-        h = href.href; t = href.title; alt = href.text;
+      var h = href,
+        t = title,
+        alt = text;
+      if (href && _typeof(href) === 'object') {
+        h = href.href;
+        t = href.title;
+        alt = href.text;
       }
-      const safeSrc = safeUrl(h, ['http', 'https', 'data'], true);
+      var safeSrc = safeUrl(h, ['http', 'https', 'data'], true);
       if (safeSrc === null) return '<span class="md-badlink">' + escapeHtml(alt || '[image]') + '</span>';
-      return '<img class="md-img" src="' + escapeHtml(safeSrc || '') + '" alt="' +
-        escapeHtml(alt || '') + '"' + (t ? ' title="' + escapeHtml(t) + '"' : '') +
-        ' loading="lazy" data-zoom="1">';
+      return '<img class="md-img" src="' + escapeHtml(safeSrc || '') + '" alt="' + escapeHtml(alt || '') + '"' + (t ? ' title="' + escapeHtml(t) + '"' : '') + ' loading="lazy" data-zoom="1">';
     };
-
-    const opts = {
-      renderer,
+    var opts = {
+      renderer: renderer,
       gfm: true,
       breaks: true,
       pedantic: false,
@@ -235,9 +221,12 @@
     };
     try {
       marked.setOptions(opts);
-      marked.use && marked.use({ renderer, gfm: true, breaks: true });
-    } catch (e) { /* 老版本 ignore */ }
-
+      marked.use && marked.use({
+        renderer: renderer,
+        gfm: true,
+        breaks: true
+      });
+    } catch (e) {/* 老版本 ignore */}
     marked.__lynkPatched = true;
     marked.__lynkRenderer = renderer;
     marked.__lynkOpts = opts;
@@ -248,24 +237,37 @@
 
   /** GitHub Alerts： > [!NOTE] ... */
   function transformAlerts(md) {
-    const lines = md.split('\n');
-    const out = [];
-    let i = 0;
-    const icon = {
-      note: 'bi-info-circle', tip: 'bi-lightbulb', important: 'bi-exclamation-square',
-      warning: 'bi-exclamation-triangle', caution: 'bi-exclamation-octagon',
-      success: 'bi-check-circle', error: 'bi-x-octagon'
+    var lines = md.split('\n');
+    var out = [];
+    var i = 0;
+    var icon = {
+      note: 'bi-info-circle',
+      tip: 'bi-lightbulb',
+      important: 'bi-exclamation-square',
+      warning: 'bi-exclamation-triangle',
+      caution: 'bi-exclamation-octagon',
+      success: 'bi-check-circle',
+      error: 'bi-x-octagon'
     };
-    const label = {
-      note: 'Note', tip: 'Tip', important: 'Important',
-      warning: 'Warning', caution: 'Caution', success: 'Success', error: 'Error'
+    var label = {
+      note: 'Note',
+      tip: 'Tip',
+      important: 'Important',
+      warning: 'Warning',
+      caution: 'Caution',
+      success: 'Success',
+      error: 'Error'
     };
     while (i < lines.length) {
-      const m = lines[i].match(/^(\s*)>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|SUCCESS|ERROR)\]\s*(.*)$/i);
-      if (!m) { out.push(lines[i]); i++; continue; }
-      const indent = m[1];
-      const kind = m[2].toLowerCase();
-      const body = [];
+      var m = lines[i].match(/^(\s*)>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|SUCCESS|ERROR)\]\s*(.*)$/i);
+      if (!m) {
+        out.push(lines[i]);
+        i++;
+        continue;
+      }
+      var indent = m[1];
+      var kind = m[2].toLowerCase();
+      var body = [];
       if (m[3]) body.push(m[3]);
       i++;
       while (i < lines.length && /^\s*>/.test(lines[i])) {
@@ -275,8 +277,7 @@
       out.push('');
       out.push(indent + '<div class="md-alert ' + kind + '">');
       out.push('');
-      out.push(indent + '<div class="md-alert-title"><i class="bi ' + (icon[kind] || icon.note) +
-        '"></i>' + (label[kind] || kind) + '</div>');
+      out.push(indent + '<div class="md-alert-title"><i class="bi ' + (icon[kind] || icon.note) + '"></i>' + (label[kind] || kind) + '</div>');
       out.push('');
       out.push(indent + body.join('\n').replace(/^/gm, indent));
       out.push('');
@@ -289,12 +290,23 @@
   /** 任务列表：- [ ] / - [x]（marked v12 起内置支持已移除，这里自行转换）
    *  用元素 + CSS 呈现复选框，避免依赖 <input> 与原始 HTML 通过净化。 */
   function transformTaskLists(md) {
-    return md.replace(/^([ \t]*)([-*+]|\d+\.)[ \t]+\[([ xX])\][ \t]+(.*)$/gm,
-      (m, indent, bullet, mark, rest) => {
-        const on = mark.toLowerCase() === 'x';
-        return indent + bullet + ' <span class="task-check' + (on ? ' is-done' : '') +
-          '" role="img" aria-label="' + (on ? 'done' : 'todo') + '"></span> ' + rest;
-      });
+    return md.replace(/^([ \t]*)([-*+]|\d+\.)[ \t]+\[([ xX])\][ \t]+(.*)$/gm, function (m, indent, bullet, mark, rest) {
+      var on = mark.toLowerCase() === 'x';
+      return indent + bullet + ' <span class="task-check' + (on ? ' is-done' : '') + '" role="img" aria-label="' + (on ? 'done' : 'todo') + '"></span> ' + rest;
+    });
+  }
+
+  /**
+   * 给「任务列表项」的 <li> 补一个 class。
+   * ⚠️ 为什么不把样式写成 CSS 的 `:has(> .task-check)`：`:has()` 直到 Chrome 105 /
+   * Safari 15.4 才支持，老内核会把整条规则丢掉 —— 任务列表于是带着项目符号、
+   * 完成项也没有删除线（看起来像渲染坏了）。marked 的输出形态是固定的
+   * `<li><span class="task-check...">`，这里直接给 <li> 补 class，
+   * 样式就能用 `.md li.task-item` 这种最普通的选择器表达，一样的效果、全平台一致。
+   * 注意：松列表（项间有空行）里 span 会被包进 <p>，此时两个方案都不生效，行为一致。
+   */
+  function markTaskItems(html) {
+    return html.replace(/<li>(\s*)(<span class="task-check is-done")/g, '<li class="task-item is-done">$1$2').replace(/<li>(\s*)(<span class="task-check")/g, '<li class="task-item">$1$2');
   }
 
   /** Markdown Extra 定义列表：
@@ -302,25 +314,30 @@
    *      : 定义
    *  转换为 <dl><dt>..</dt><dd>..</dd></dl>，marked 本身不支持该语法。 */
   function transformDefLists(md) {
-    const lines = md.split('\n');
-    const out = [];
-    let i = 0;
-    let open = false;          // 是否已处于 <dl> 中
-    const isTerm = (s) => s && !/^\s/.test(s) &&
-      !/^(#{1,6}\s|>|\s*[-*+]\s|\s*\d+\.\s|:::|!!!|\||```|~~~|<)/.test(s);
-    const defRe = /^[ \t]*[:~][ \t]+(.*)$/;
-
-    const closeDl = () => { if (open) { out.push('</dl>'); out.push(''); open = false; } };
-
+    var lines = md.split('\n');
+    var out = [];
+    var i = 0;
+    var open = false; // 是否已处于 <dl> 中
+    var isTerm = function isTerm(s) {
+      return s && !/^\s/.test(s) && !/^(#{1,6}\s|>|\s*[-*+]\s|\s*\d+\.\s|:::|!!!|\||```|~~~|<)/.test(s);
+    };
+    var defRe = /^[ \t]*[:~][ \t]+(.*)$/;
+    var closeDl = function closeDl() {
+      if (open) {
+        out.push('</dl>');
+        out.push('');
+        open = false;
+      }
+    };
     while (i < lines.length) {
-      const line = lines[i];
+      var line = lines[i];
 
       // 定义项
-      const d = line.match(defRe);
+      var d = line.match(defRe);
       if (d) {
         if (!open) {
           // 上一行是术语（需回退取出）
-          const prev = out.length ? out[out.length - 1] : '';
+          var prev = out.length ? out[out.length - 1] : '';
           if (isTerm(prev)) {
             out.pop();
             out.push('');
@@ -354,18 +371,18 @@
 
   /** VitePress 容器：::: tip ... :::  & ::: details */
   function transformContainers(md) {
-    const lines = md.split('\n');
-    const out = [];
-    const stack = [];
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const open = line.match(/^(\s*):::\s*([a-zA-Z-]+)\s*(.*)$/);
+    var lines = md.split('\n');
+    var out = [];
+    var stack = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var open = line.match(/^(\s*):::\s*([a-zA-Z-]+)\s*(.*)$/);
       if (open && open[2].toLowerCase() !== '') {
-        const kind = open[2].toLowerCase();
-        const title = (open[3] || '').trim();
+        var kind = open[2].toLowerCase();
+        var title = (open[3] || '').trim();
         stack.push(kind);
         if (kind === 'details') {
-          const summary = title || (global.I18N ? global.I18N.t('more') : 'Details');
+          var summary = title || (global.I18N ? global.I18N.t('more') : 'Details');
           out.push('');
           out.push('<details class="md-container details"><summary>' + escapeHtml(summary) + '</summary>');
           out.push('');
@@ -378,28 +395,27 @@
         continue;
       }
       if (/^\s*:::\s*$/.test(line) && stack.length) {
-        const kind = stack.pop();
+        var _kind = stack.pop();
         out.push('');
-        out.push(kind === 'details' ? '</details>' : '</div>');
+        out.push(_kind === 'details' ? '</details>' : '</div>');
         out.push('');
         continue;
       }
       // MkDocs admonition： !!! note
-      const adm = line.match(/^(\s*)!!!\s*([a-zA-Z-]+)\s*"?([^"]*)"?\s*$/);
+      var adm = line.match(/^(\s*)!!!\s*([a-zA-Z-]+)\s*"?([^"]*)"?\s*$/);
       if (adm) {
-        const kind = adm[2].toLowerCase();
-        const title = (adm[3] || '').trim();
+        var _kind2 = adm[2].toLowerCase();
+        var _title = (adm[3] || '').trim();
         out.push('');
-        out.push('<div class="md-container ' + kind + ' md-alert">');
-        out.push('<div class="md-alert-title"><i class="bi bi-bookmark"></i>' +
-          escapeHtml(title || kind) + '</div>');
+        out.push('<div class="md-container ' + _kind2 + ' md-alert">');
+        out.push('<div class="md-alert-title"><i class="bi bi-bookmark"></i>' + escapeHtml(_title || _kind2) + '</div>');
         continue;
       }
       out.push(line);
     }
     while (stack.length) {
-      const kind = stack.pop();
-      out.push(kind === 'details' ? '</details>' : '</div>');
+      var _kind3 = stack.pop();
+      out.push(_kind3 === 'details' ? '</details>' : '</div>');
     }
     return out.join('\n');
   }
@@ -414,59 +430,72 @@
    * 而是「在线净化 + 离线转义」双重兜底。
    */
   function transformInlineExt(md) {
-    return md
-      .replace(/(^|[^=])==([^=\n]+?)==(?!=)/g, '$1<mark>$2</mark>')
-      .replace(/(^|[^+])\+\+([^+\n]+?)\+\+(?!\+)/g, '$1<u>$2</u>')
-      .replace(/(^|[^~])~([^~\s][^~\n]*?)~(?![~])/g, '$1<sub>$2</sub>')
-      .replace(/\^([^\s^][^^\n]*?)\^(?![\^])/g, '<sup>$1</sup>');
+    return md.replace(/(^|[^=])==([^=\n]+?)==(?!=)/g, '$1<mark>$2</mark>').replace(/(^|[^+])\+\+([^+\n]+?)\+\+(?!\+)/g, '$1<u>$2</u>').replace(/(^|[^~])~([^~\s][^~\n]*?)~(?![~])/g, '$1<sub>$2</sub>').replace(/\^([^\s^][^^\n]*?)\^(?![\^])/g, '<sup>$1</sup>');
   }
 
   /** 保护数学公式，避免被 marked 破坏 */
   function protectMath(md) {
-    const blocks = [];
-    let text = md;
+    var blocks = [];
+    var text = md;
 
     // 1) 围栏代码块先占位保护，防止其中的 $ 被误判
-    const fences = [];
-    text = text.replace(/(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[^\n]*(?=\n|$)/g, (m) => {
+    var fences = [];
+    text = text.replace(/(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[^\n]*(?=\n|$)/g, function (m) {
       fences.push(m);
       return '\n@@FENCE' + (fences.length - 1) + '@@\n';
     });
 
     // 2) $$ ... $$
-    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (m, body) => {
-      blocks.push({ type: 'block', body: body.trim() });
+    text = text.replace(/\$\$([\s\S]+?)\$\$/g, function (m, body) {
+      blocks.push({
+        type: 'block',
+        body: body.trim()
+      });
       return '@@MATH' + (blocks.length - 1) + '@@';
     });
 
     // 3) \( ... \) 与 \[ ... \]
-    text = text.replace(/\\\[([\s\S]+?)\\\]/g, (m, body) => {
-      blocks.push({ type: 'block', body: body.trim() });
+    text = text.replace(/\\\[([\s\S]+?)\\\]/g, function (m, body) {
+      blocks.push({
+        type: 'block',
+        body: body.trim()
+      });
       return '@@MATH' + (blocks.length - 1) + '@@';
     });
-    text = text.replace(/\\\(([\s\S]+?)\\\)/g, (m, body) => {
-      blocks.push({ type: 'inline', body: body.trim() });
+    text = text.replace(/\\\(([\s\S]+?)\\\)/g, function (m, body) {
+      blocks.push({
+        type: 'inline',
+        body: body.trim()
+      });
       return '@@MATH' + (blocks.length - 1) + '@@';
     });
 
     // 4) 单 $ ... $ （同一行内，避免跨行误判）
-    text = text.replace(/(^|[^\\$])\$([^\n$]+?)\$(?!\d)/g, (m, pre, body) => {
+    text = text.replace(/(^|[^\\$])\$([^\n$]+?)\$(?!\d)/g, function (m, pre, body) {
       if (!body.trim()) return m;
       if (!/[\\^_{}=+\-*/<>]|\b[a-zA-Z]{1,3}\b/.test(body)) return m;
-      blocks.push({ type: 'inline', body: body.trim() });
+      blocks.push({
+        type: 'inline',
+        body: body.trim()
+      });
       return pre + '@@MATH' + (blocks.length - 1) + '@@';
     });
 
     // 还原围栏
-    text = text.replace(/@@FENCE(\d+)@@/g, (m, i) => fences[Number(i)]);
-    return { text, blocks, fences };
+    text = text.replace(/@@FENCE(\d+)@@/g, function (m, i) {
+      return fences[Number(i)];
+    });
+    return {
+      text: text,
+      blocks: blocks,
+      fences: fences
+    };
   }
-
   function mathPlaceholder(kind, body, index) {
     // 生成真实元素，块级用 div、行内用 span。
     // 净化阶段会清掉 data-* 属性，因此正文通过 textContent 携带，
     // 增强阶段再按前缀解析 —— 这样不依赖任何属性即可还原。
-    const payload = MATH_PREFIX + encodeURIComponent(body);
+    var payload = MATH_PREFIX + encodeURIComponent(body);
     if (kind === 'block') {
       return '<div class="math-block">' + escapeHtml(payload) + '</div>';
     }
@@ -481,64 +510,56 @@
    * @returns {string}
    */
   function toHtml(md) {
-    const src = String(md == null ? '' : md);
+    var src = String(md == null ? '' : md);
     if (!state.marked) return '<div class="md-plaintext">' + escapeHtml(src) + '</div>';
-
-    let text = src;
+    var text = src;
 
     // 未闭合的围栏代码块（流式输出时常见）—— 单独处理为纯文本块
-    const unclosed = detectUnclosedFence(text);
-    let trailing = '';
+    var unclosed = detectUnclosedFence(text);
+    var trailing = '';
     if (unclosed) {
       trailing = text.slice(unclosed.index);
       text = text.slice(0, unclosed.index);
     }
-
     text = transformAlerts(text);
     text = transformContainers(text);
     text = transformTaskLists(text);
     text = transformDefLists(text);
     text = transformInlineExt(text);
-
-    let blocks = [];
+    var blocks = [];
     try {
-      const r = protectMath(text);
+      var r = protectMath(text);
       text = r.text;
       blocks = r.blocks;
-    } catch (e) { /* noop */ }
+    } catch (e) {/* noop */}
 
     // 还原数学占位：块级独立成行，行内直接嵌入
-    text = text.replace(/@@MATH(\d+)@@/g, (m, i) => {
-      const idx = Number(i);
-      const b = blocks[idx];
+    text = text.replace(/@@MATH(\d+)@@/g, function (m, i) {
+      var idx = Number(i);
+      var b = blocks[idx];
       if (!b) return '';
-      return b.type === 'block'
-        ? '\n\n' + mathPlaceholder('block', b.body, idx) + '\n\n'
-        : mathPlaceholder('inline', b.body, idx);
+      return b.type === 'block' ? '\n\n' + mathPlaceholder('block', b.body, idx) + '\n\n' : mathPlaceholder('inline', b.body, idx);
     });
-
-    let html;
+    var html;
     try {
-      const marked = state.marked;
-      if (typeof marked.parse === 'function') html = marked.parse(text);
-      else html = marked(text);
+      var marked = state.marked;
+      if (typeof marked.parse === 'function') html = marked.parse(text);else html = marked(text);
     } catch (e) {
       console.warn('[markdown] marked 解析失败：', e);
       html = '<div class="md-plaintext">' + escapeHtml(src) + '</div>';
     }
 
     // 代码块复制按钮文案
-    const tCopy = global.I18N ? global.I18N.t('copy') : '复制';
-    const tPreview = global.I18N ? global.I18N.t('htmlPreview') : '预览';
-    const tExpand = global.I18N && global.I18N.lang === 'en' ? 'Show more' : '展开全部';
-    html = html.split('__COPYBTN__').join(
-      '<i class="bi bi-clipboard"></i>' + escapeHtml(tCopy)
-    ).split('__PREVIEWBTN__').join(
-      '<i class="bi bi-play-circle"></i>' + escapeHtml(tPreview)
-    ).split('__EXPAND__').join(tExpand);
+    var tCopy = global.I18N ? global.I18N.t('copy') : '复制';
+    var tPreview = global.I18N ? global.I18N.t('htmlPreview') : '预览';
+    var tExpand = global.I18N && global.I18N.lang === 'en' ? 'Show more' : '展开全部';
+    html = html.split('__COPYBTN__').join('<i class="bi bi-clipboard"></i>' + escapeHtml(tCopy)).split('__PREVIEWBTN__').join('<i class="bi bi-play-circle"></i>' + escapeHtml(tPreview)).split('__EXPAND__').join(tExpand);
 
     // 表格包裹
     html = wrapTables(html);
+
+    // 任务列表项：给 <li> 打 class（详见 markTaskItems 的说明）
+    html = markTaskItems(html);
 
     // 净化
     html = sanitize(html);
@@ -550,39 +571,42 @@
     if (trailing) {
       html += renderStreamingCode(trailing);
     }
-
     return html;
   }
-
   function detectUnclosedFence(text) {
-    const lines = text.split('\n');
-    let open = null;
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s*(`{3,}|~{3,})(.*)$/);
+    var lines = text.split('\n');
+    var open = null;
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/^\s*(`{3,}|~{3,})(.*)$/);
       if (!m) continue;
       if (!open) {
-        open = { fence: m[1][0], len: m[1].length, line: i, info: m[2].trim() };
+        open = {
+          fence: m[1][0],
+          len: m[1].length,
+          line: i,
+          info: m[2].trim()
+        };
       } else if (m[1][0] === open.fence && m[1].length >= open.len && m[2].trim() === '') {
         open = null;
       }
     }
     if (!open) return null;
     // 计算起始字符位置
-    let idx = 0;
-    for (let i = 0; i < open.line; i++) idx += lines[i].length + 1;
-    return { index: idx, info: open.info };
+    var idx = 0;
+    for (var _i = 0; _i < open.line; _i++) idx += lines[_i].length + 1;
+    return {
+      index: idx,
+      info: open.info
+    };
   }
-
   function renderStreamingCode(raw) {
-    const lines = raw.split('\n');
-    const first = lines[0] || '';
-    const info = first.replace(/^\s*[`~]{3,}/, '').trim();
-    const body = lines.slice(1).join('\n');
-    const lang = (info.split(/\s+/)[0] || 'text').replace(/^\{.*\}$/, '');
-    return '<div class="md-streaming-code"><span class="sc-lang">' + escapeHtml(lang) +
-      '</span>' + escapeHtml(body) + '</div>';
+    var lines = raw.split('\n');
+    var first = lines[0] || '';
+    var info = first.replace(/^\s*[`~]{3,}/, '').trim();
+    var body = lines.slice(1).join('\n');
+    var lang = (info.split(/\s+/)[0] || 'text').replace(/^\{.*\}$/, '');
+    return '<div class="md-streaming-code"><span class="sc-lang">' + escapeHtml(lang) + '</span>' + escapeHtml(body) + '</div>';
   }
-
   function wrapTables(html) {
     // 仅包裹顶层 table（marked 输出的 table 都是块级）
     return html.replace(/<table>([\s\S]*?)<\/table>/g, '<div class="md-table-wrap"><table>$1</table></div>');
@@ -592,25 +616,30 @@
    * ⚠️⚠️ **fail-closed**（第 21 轮安全修复）。
    * 原来这里是 fail-open：净化库拿不到就 `return html`，等于把**未净化的 HTML
    * 直接塞进 innerHTML** → XSS。触发条件都不是理论：
-   *   ① CDN 不可达（`ensurePurify()` 的 `.catch(() => null)` 静默吞掉）；
+   *   ① vendor 文件缺失 / 损坏（`ensurePurify()` 的 `.catch(() => null)` 静默吞掉）；
    *   ② 加载竞态（`ready` 只 await marked，ensurePurify 是**裸调用**）。
    * 而 `FORBID_ATTR` 里那些 `onerror` 等**只在 DOMPurify 存在时才生效**，
    * 恰在它不存在时全部失效。
    * 现在拿不到净化库就退化为「整体转义」：最多显示成源码样式，不执行任何脚本。
    */
   function sanitize(html) {
-    const DP = state.DOMPurify;
+    var DP = state.DOMPurify;
     if (!DP) return escapeHtml(html);
     try {
       return DP.sanitize(html, {
-        USE_PROFILES: { html: true, svg: true, svgFilters: true, mathMl: false },
+        USE_PROFILES: {
+          html: true,
+          svg: true,
+          svgFilters: true,
+          mathMl: false
+        },
         ADD_TAGS: ['details', 'summary', 'kbd', 'sub', 'sup', 'mark', 'u', 'abbr', 'progress', 'meter', 'figure', 'figcaption'],
         ADD_ATTR: ['target', 'rel', 'loading', 'data-zoom', 'data-expand', 'data-mermaid', 'start', 'type', 'checked', 'disabled', 'colspan', 'rowspan', 'align'],
         FORBID_TAGS: ['style', 'iframe', 'form', 'input', 'video', 'audio', 'object', 'embed', 'script', 'link', 'meta', 'base'],
         FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'style']
       });
     } catch (e) {
-      return escapeHtml(html);      // 同上：净化抛异常也走 fail-closed
+      return escapeHtml(html); // 同上：净化抛异常也走 fail-closed
     }
   }
 
@@ -622,18 +651,17 @@
    * 现在自己先挡一道。
    */
   function safeUrl(raw, allowProtocols, allowEmpty) {
-    const v = String(raw == null ? '' : raw).trim();
+    var v = String(raw == null ? '' : raw).trim();
     if (!v) return allowEmpty ? '' : null;
     /* 相对地址 / 锚点 / 查询串：没有协议，直接放行 */
     if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
-    const m = /^([a-z][a-z0-9+.-]*):/i.exec(v);
-    const proto = m ? m[1].toLowerCase() : '';
+    var m = /^([a-z][a-z0-9+.-]*):/i.exec(v);
+    var proto = m ? m[1].toLowerCase() : '';
     if (allowProtocols.indexOf(proto) < 0) return null;
     /* data: 只放行**位图**（SVG 里可以带脚本，即使放在 <img> 里也不该放行） */
     if (proto === 'data') return /^data:image\/(png|jpe?g|gif|webp|avif|bmp|x-icon);/i.test(v) ? v : null;
     return v;
   }
-
   function restoreMath(html, blocks) {
     if (!blocks || !blocks.length) return html;
     // 占位元素在净化时会丢失属性，但类名与文本会保留，这里直接使用即可；
@@ -653,37 +681,39 @@
   function enhance(root, opts) {
     if (!root) return Promise.resolve();
     opts = opts || {};
-    const settings = global.Store ? global.Store.getSettings() : { richRender: true };
+    var settings = global.Store ? global.Store.getSettings() : {
+      richRender: true
+    };
 
     // 代码块：复制 / 展开 / 预览（开销很小，流式期间也保留）
-    root.querySelectorAll('.md-codeblock').forEach(block => {
+    root.querySelectorAll('.md-codeblock').forEach(function (block) {
       if (block.dataset.bound === '1') return;
       block.dataset.bound = '1';
-      const codeEl = block.querySelector('pre code');
-      const copyBtn = block.querySelector('.md-code-copy');
+      var codeEl = block.querySelector('pre code');
+      var copyBtn = block.querySelector('.md-code-copy');
       if (copyBtn && codeEl) {
-        copyBtn.addEventListener('click', () => {
+        copyBtn.addEventListener('click', function () {
           UI.copyText(codeEl.textContent);
-          const original = copyBtn.innerHTML;
+          var original = copyBtn.innerHTML;
           copyBtn.classList.add('done');
           copyBtn.innerHTML = '<i class="bi bi-check-lg"></i>' + escapeHtml(global.I18N.t('copied'));
-          setTimeout(() => {
+          setTimeout(function () {
             copyBtn.classList.remove('done');
             copyBtn.innerHTML = original;
           }, 1600);
         });
       }
-      const expandBtn = block.querySelector('.md-code-expand');
+      var expandBtn = block.querySelector('.md-code-expand');
       if (expandBtn) {
-        expandBtn.addEventListener('click', () => {
+        expandBtn.addEventListener('click', function () {
           block.classList.remove('collapsible');
           expandBtn.remove();
         });
       }
       // HTML 代码块：弹窗在线预览
-      const previewBtn = block.querySelector('.md-code-preview');
+      var previewBtn = block.querySelector('.md-code-preview');
       if (previewBtn && codeEl) {
-        previewBtn.addEventListener('click', () => {
+        previewBtn.addEventListener('click', function () {
           if (global.UI && UI.HtmlPreview) UI.HtmlPreview.open(codeEl.textContent);
         });
       }
@@ -693,85 +723,89 @@
     if (opts.light) return Promise.resolve();
 
     // 代码高亮
-    const codeEls = root.querySelectorAll('.md-codeblock pre code');
+    var codeEls = root.querySelectorAll('.md-codeblock pre code');
     if (codeEls.length) {
-      ensureHljs().then(hljs => {
+      ensureHljs().then(function (hljs) {
         if (!hljs) return;
-        codeEls.forEach(el => {
+        codeEls.forEach(function (el) {
           if (el.dataset.hlDone) return;
           el.dataset.hlDone = '1';
           try {
             if (hljs.highlightElement) {
               hljs.highlightElement(el);
             } else if (hljs.highlight) {
-              const lang = (el.className.match(/language-([\w-]+)/) || [])[1];
-              const res = lang && hljs.getLanguage && hljs.getLanguage(lang)
-                ? hljs.highlight(el.textContent, { language: lang, ignoreIllegals: true })
-                : hljs.highlightAuto(el.textContent);
+              var lang = (el.className.match(/language-([\w-]+)/) || [])[1];
+              var res = lang && hljs.getLanguage && hljs.getLanguage(lang) ? hljs.highlight(el.textContent, {
+                language: lang,
+                ignoreIllegals: true
+              }) : hljs.highlightAuto(el.textContent);
               el.innerHTML = res.value;
               el.classList.add('hljs');
             }
-          } catch (e) { /* 保留纯文本 */ }
+          } catch (e) {/* 保留纯文本 */}
         });
       });
     }
-
-    const tasks = [];
+    var tasks = [];
 
     // LaTeX
     if (settings.richRender !== false) {
-      const mathEls = root.querySelectorAll('.math-block, .math-inline');
+      var mathEls = root.querySelectorAll('.math-block, .math-inline');
       if (mathEls.length) {
-        tasks.push(ensureKatex().then(katex => {
+        tasks.push(ensureKatex().then(function (katex) {
           if (!katex) return;
-          mathEls.forEach(el => {
+          mathEls.forEach(function (el) {
             if (el.dataset.katexDone) return;
-            const text = el.textContent || '';
-            if (text.indexOf(MATH_PREFIX) !== 0) return;   // 非占位元素，跳过
+            var text = el.textContent || '';
+            if (text.indexOf(MATH_PREFIX) !== 0) return; // 非占位元素，跳过
             el.dataset.katexDone = '1';
-            const display = el.classList.contains('math-block');
-            let src = '';
-            try { src = decodeURIComponent(text.slice(MATH_PREFIX.length)); } catch (e) { src = text.slice(MATH_PREFIX.length); }
+            var display = el.classList.contains('math-block');
+            var src = '';
             try {
-              katex.render(src, el, { displayMode: display, throwOnError: false, output: 'html' });
-            } catch (e) { /* 保留原文 */ }
+              src = decodeURIComponent(text.slice(MATH_PREFIX.length));
+            } catch (e) {
+              src = text.slice(MATH_PREFIX.length);
+            }
+            try {
+              katex.render(src, el, {
+                displayMode: display,
+                throwOnError: false,
+                output: 'html'
+              });
+            } catch (e) {/* 保留原文 */}
           });
-        }).catch(() => {}));
+        }).catch(function () {}));
       }
 
       // Mermaid
-      const mmEls = root.querySelectorAll('.mermaid-block[data-mermaid]');
+      var mmEls = root.querySelectorAll('.mermaid-block[data-mermaid]');
       if (mmEls.length) {
-        mmEls.forEach((el, i) => {
+        mmEls.forEach(function (el, i) {
           tasks.push(renderMermaid(el, i));
         });
       }
     }
-
-    return Promise.all(tasks).then(() => {});
+    return Promise.all(tasks).then(function () {});
   }
-
   function renderMermaid(el, i) {
     if (el.dataset.mermaidDone) return Promise.resolve();
     el.dataset.mermaidDone = '1';
-    const srcEl = el.querySelector('.mermaid-src');
-    const code = srcEl ? srcEl.textContent : '';
+    var srcEl = el.querySelector('.mermaid-src');
+    var code = srcEl ? srcEl.textContent : '';
     if (!code.trim()) return Promise.resolve();
-
-    return ensureMermaid().then(mm => {
+    return ensureMermaid().then(function (mm) {
       if (!mm) {
         showMermaidError(el, code, 'Mermaid 加载失败');
         return;
       }
-      const id = 'mmd_' + (++state.mermaidId) + '_' + i;
-      return mm.render(id, code).then(res => {
-        const svg = res && res.svg ? res.svg : '';
-        el.innerHTML = svg + '<div class="mermaid-source-toggle"><i class="bi bi-code-slash"></i>' +
-          (global.I18N && global.I18N.lang === 'en' ? 'Source' : '查看源码') + '</div>';
-        const toggle = el.querySelector('.mermaid-source-toggle');
+      var id = 'mmd_' + ++state.mermaidId + '_' + i;
+      return mm.render(id, code).then(function (res) {
+        var svg = res && res.svg ? res.svg : '';
+        el.innerHTML = svg + '<div class="mermaid-source-toggle"><i class="bi bi-code-slash"></i>' + (global.I18N && global.I18N.lang === 'en' ? 'Source' : '查看源码') + '</div>';
+        var toggle = el.querySelector('.mermaid-source-toggle');
         if (toggle) {
-          toggle.addEventListener('click', () => {
-            const src = doc.createElement('pre');
+          toggle.addEventListener('click', function () {
+            var src = doc.createElement('pre');
             src.style.margin = '8px 0 0';
             src.style.textAlign = 'left';
             src.style.whiteSpace = 'pre-wrap';
@@ -785,23 +819,21 @@
             }
           });
         }
-      }).catch(err => {
-        showMermaidError(el, code, (err && err.message) || 'render error');
+      }).catch(function (err) {
+        showMermaidError(el, code, err && err.message || 'render error');
       });
-    }).catch(err => {
-      showMermaidError(el, code, (err && err.message) || 'load error');
+    }).catch(function (err) {
+      showMermaidError(el, code, err && err.message || 'load error');
     });
   }
-
   function showMermaidError(el, code, msg) {
     el.classList.add('is-error');
-    el.innerHTML = '<div class="mermaid-err-title"><i class="bi bi-exclamation-triangle"></i>' +
-      escapeHtml(msg) + '</div><pre>' + escapeHtml(code) + '</pre>';
+    el.innerHTML = '<div class="mermaid-err-title"><i class="bi bi-exclamation-triangle"></i>' + escapeHtml(msg) + '</div><pre>' + escapeHtml(code) + '</pre>';
   }
 
   /* ---------- 精简纯文本（用于搜索 / 标题） ---------- */
   function toPlainText(md) {
-    let s = String(md || '');
+    var s = String(md || '');
     s = s.replace(/```[\s\S]*?```/g, ' ');
     s = s.replace(/`([^`]*)`/g, '$1');
     s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
@@ -818,25 +850,29 @@
   }
 
   /* ---------- 初始化 ---------- */
-  const ready = ensureMarked().then(m => {
-    if (m) setupMarked(m);
-    else console.warn('[markdown] marked 加载失败，将回退为纯文本渲染');
+  var ready = ensureMarked().then(function (m) {
+    if (m) setupMarked(m);else console.warn('[markdown] marked 加载失败，将回退为纯文本渲染');
     // 净化库尽力加载
     ensurePurify();
     return !!m;
-  }).catch(() => false);
-
+  }).catch(function () {
+    return false;
+  });
   global.MD = {
-    ready,
-    toHtml,
-    enhance,
-    toPlainText,
-    escapeHtml,
-    resetMermaid,
-    ensureMermaid,
-    ensureKatex,
-    ensureHljs,
-    get markedReady() { return !!state.marked; },
-    setTheme() { resetMermaid(); }
+    ready: ready,
+    toHtml: toHtml,
+    enhance: enhance,
+    toPlainText: toPlainText,
+    escapeHtml: escapeHtml,
+    resetMermaid: resetMermaid,
+    ensureMermaid: ensureMermaid,
+    ensureKatex: ensureKatex,
+    ensureHljs: ensureHljs,
+    get markedReady() {
+      return !!state.marked;
+    },
+    setTheme: function setTheme() {
+      resetMermaid();
+    }
   };
 })(window);

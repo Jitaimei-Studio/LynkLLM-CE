@@ -19,8 +19,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.4.26101801';
-
+  var VERSION = '1.5.26121901';
   global.LYNKLLM_VERSION = VERSION;
 
   /* 浏览器环境下把身份标记写到 <html> 上。

@@ -19,8 +19,28 @@
    ========================================================================== */
 'use strict';
 
-let pyodide = null;
-let booting = null;
+function _await(value, then, direct) {
+  if (direct) {
+    return then ? then(value) : value;
+  }
+  if (!value || !value.then) {
+    value = Promise.resolve(value);
+  }
+  return then ? value.then(then) : value;
+}
+var pyodide = null;
+function _catch(body, recover) {
+  try {
+    var result = body();
+  } catch (e) {
+    return recover(e);
+  }
+  if (result && result.then) {
+    return result.then(void 0, recover);
+  }
+  return result;
+}
+var booting = null;
 
 /**
  * 当前正在执行的那次调用的 id。
@@ -29,23 +49,61 @@ let booting = null;
  * 早先不带 id、主线程又只维护一个「当前回调」，于是**并发两次调用时
  * 前一次的 stdout 会被写进后一次的缓冲** —— 静默给错数据。
  */
-let activeId = null;
+
+function _rethrow(thrown, value) {
+  if (thrown) throw value;
+  return value;
+}
+var activeId = null;
 
 /** 把执行串成队列：同一时刻只允许一段 Python 在跑（否则共享的 globals 会互相污染） */
-let runChain = Promise.resolve();
 
+function _finallyRethrows(body, finalizer) {
+  try {
+    var result = body();
+  } catch (e) {
+    return finalizer(true, e);
+  }
+  if (result && result.then) {
+    return result.then(finalizer.bind(null, false), finalizer.bind(null, true));
+  }
+  return finalizer(false, result);
+}
+var runChain = Promise.resolve();
+function _empty() {} /** 上报一行输出（Pyodide 的 stdout/stderr 回调是「按行」给的），带上 runId */
+
+function _continueIgnored(value) {
+  if (value && value.then) {
+    return value.then(_empty);
+  }
+}
+function _async(f) {
+  return function () {
+    for (var args = [], i = 0; i < arguments.length; i++) {
+      args[i] = arguments[i];
+    }
+    try {
+      return Promise.resolve(f.apply(this, args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  };
+}
 function send(msg) {
-  try { self.postMessage(msg); } catch (e) { /* 主线程可能已经没了 */ }
+  try {
+    self.postMessage(msg);
+  } catch (e) {/* 主线程可能已经没了 */}
 }
-
-/** 上报一行输出（Pyodide 的 stdout/stderr 回调是「按行」给的），带上 runId */
 function emitLine(kind, line) {
-  send({ type: kind, text: String(line), runId: activeId });
+  send({
+    type: kind,
+    text: String(line),
+    runId: activeId
+  });
 }
-
 function boot(indexURL, packages) {
   if (booting) return booting;
-  booting = new Promise((resolve, reject) => {
+  booting = new Promise(function (resolve, reject) {
     try {
       /* ⚠️ 用 importScripts 而不是 import()：CDN 上的 pyodide.js 是 UMD 构建，
          `import()` 它拿不到 loadPyodide。经典 Worker 才能 importScripts。 */
@@ -61,12 +119,16 @@ function boot(indexURL, packages) {
     self.loadPyodide({
       indexURL: indexURL,
       packages: packages || [],
-      stdout: line => emitLine('stdout', line),
-      stderr: line => emitLine('stderr', line)
-    }).then(py => {
+      stdout: function stdout(line) {
+        return emitLine('stdout', line);
+      },
+      stderr: function stderr(line) {
+        return emitLine('stderr', line);
+      }
+    }).then(function (py) {
       pyodide = py;
       resolve(py);
-    }).catch(err => {
+    }).catch(function (err) {
       reject(err);
     });
   });
@@ -83,80 +145,117 @@ function boot(indexURL, packages) {
  * 直接透出会又长又乱，还会让模型误以为错误出在 JS 层。
  */
 function formatError(err) {
-  const raw = (err && err.message) ? String(err.message) : String(err);
-  const lines = raw.split('\n');
+  var raw = err && err.message ? String(err.message) : String(err);
+  var lines = raw.split('\n');
 
   // 只取 Python 的 traceback 段：从 "Traceback" 开始，到最后一个非 JS 栈行为止
-  let start = lines.findIndex(l => /^Traceback \(most recent call last\)/.test(l.trim()));
+  var start = lines.findIndex(function (l) {
+    return /^Traceback \(most recent call last\)/.test(l.trim());
+  });
   if (start < 0) start = 0;
-  const pyLines = lines.slice(start).filter(l => !/^\s+at .*\(https?:/.test(l));
-  const traceback = pyLines.join('\n').trim();
+  var pyLines = lines.slice(start).filter(function (l) {
+    return !/^\s+at .*\(https?:/.test(l);
+  });
+  var traceback = pyLines.join('\n').trim();
 
   // 摘要：优先用「最后一行形如 XxxError: msg」的那句
-  let message = '';
-  for (let i = pyLines.length - 1; i >= 0; i--) {
-    const l = pyLines[i].trim();
-    if (/^[A-Za-z_.]*Error|^[A-Za-z_.]*Exception|^KeyboardInterrupt|^SystemExit/.test(l)) { message = l; break; }
+  var message = '';
+  for (var i = pyLines.length - 1; i >= 0; i--) {
+    var l = pyLines[i].trim();
+    if (/^[A-Za-z_.]*Error|^[A-Za-z_.]*Exception|^KeyboardInterrupt|^SystemExit/.test(l)) {
+      message = l;
+      break;
+    }
   }
   if (!message) {
-    const last = pyLines.filter(l => l.trim()).pop() || '';
+    var last = pyLines.filter(function (l) {
+      return l.trim();
+    }).pop() || '';
     message = last.trim();
   }
   if (err && err.type && message.indexOf(err.type) !== 0) {
     message = err.type + (message ? ': ' + message : '');
   }
-  return { message: message || String(err), traceback: traceback };
+  return {
+    message: message || String(err),
+    traceback: traceback
+  };
 }
-
 self.onmessage = function (e) {
-  const d = e.data || {};
-
+  var d = e.data || {};
   if (d.type === 'boot') {
-    boot(d.indexURL, d.packages).then(py => {
-      let version = '';
+    boot(d.indexURL, d.packages).then(function (py) {
+      var version = '';
       try {
         version = py.runPython('import sys; sys.version.split()[0]');
-      } catch (err) { /* 拿不到版本不影响使用 */ }
-      send({ type: 'ready', version: version });
-    }).catch(err => {
-      const info = formatError(err);
-      send({ type: 'boot-error', message: info.message });
+      } catch (err) {/* 拿不到版本不影响使用 */}
+      send({
+        type: 'ready',
+        version: version
+      });
+    }).catch(function (err) {
+      var info = formatError(err);
+      send({
+        type: 'boot-error',
+        message: info.message
+      });
     });
     return;
   }
-
   if (d.type === 'run') {
-    const id = d.id;
+    var id = d.id;
     /* ⚠️ 串行执行 + 执行期间把 activeId 指向自己。两层保护：
        ① 队列保证两段 Python 不会交错跑（否则共享的 globals 会互相污染）；
        ② 输出带 runId，即使将来有人改成并发，归属也不会错。 */
-    runChain = runChain.then(() => boot(d.indexURL, d.packages)).then(async py => {
+    runChain = runChain.then(function () {
+      return boot(d.indexURL, d.packages);
+    }).then(_async(function (py) {
       activeId = id;
       /* ⚠️ 告诉主线程「现在真的开始执行了」——主线程据此才启动超时计时。
          不区分「排队/启动」与「执行」，冷启动那次会把 28s 的 wasm 编译
          也算进执行超时里，于是第一次调用动辄误报「执行超时」。 */
-      send({ type: 'started', id: id });
-      try {
-        /* ⚠️ 刻意**不用** `loadPackagesFromImports()` 自动按 import 拉包：
-           ① 它会在 stderr 打出 "…already loaded from default channel /
-              No new packages to load" 这类噪声，混进用户看到的运行输出里；
-           ② 更要紧的是**能力边界要可预测** —— 用户与模型都需要知道
-              「能用什么、不能用什么」。自动拉包会让「能不能用」取决于
-              网络与 CDN 上恰好有什么，边界就糊了。
-           现在边界是明确的：**标准库 + 预载的 numpy**；import 别的东西
-           会老老实实抛 ModuleNotFoundError。 */
-        const result = await py.runPythonAsync(d.code);
-        send({ type: 'result', id: id, result: result === undefined ? '' : String(result) });
-      } catch (err) {
-        const info = formatError(err);
-        send({ type: 'error', id: id, message: info.message, traceback: info.traceback });
-      } finally {
+      send({
+        type: 'started',
+        id: id
+      });
+      return _continueIgnored(_finallyRethrows(function () {
+        return _catch(function () {
+          /* ⚠️ 刻意**不用** `loadPackagesFromImports()` 自动按 import 拉包：
+             ① 它会在 stderr 打出 "…already loaded from default channel /
+                No new packages to load" 这类噪声，混进用户看到的运行输出里；
+             ② 更要紧的是**能力边界要可预测** —— 用户与模型都需要知道
+                「能用什么、不能用什么」。自动拉包会让「能不能用」取决于
+                网络与 CDN 上恰好有什么，边界就糊了。
+             现在边界是明确的：**标准库 + 预载的 numpy**；import 别的东西
+             会老老实实抛 ModuleNotFoundError。 */
+          return _await(py.runPythonAsync(d.code), function (result) {
+            send({
+              type: 'result',
+              id: id,
+              result: result === undefined ? '' : String(result)
+            });
+          });
+        }, function (err) {
+          var info = formatError(err);
+          send({
+            type: 'error',
+            id: id,
+            message: info.message,
+            traceback: info.traceback
+          });
+        });
+      }, function (_wasThrown, _result) {
         activeId = null;
-      }
-    }).catch(err => {
+        return _rethrow(_wasThrown, _result);
+      }));
+    })).catch(function (err) {
       activeId = null;
-      const info = formatError(err);
-      send({ type: 'boot-error', message: info.message, id: d.id });
+      var info = formatError(err);
+      send({
+        type: 'boot-error',
+        message: info.message,
+        id: d.id
+      });
     });
   }
 };

@@ -31,8 +31,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png">
 <link rel="icon" type="image/png" sizes="256x256" href="assets/img/logo-256.png">
 <link rel="icon" type="image/png" sizes="512x512" href="assets/img/logo-512.png">
-<link rel="stylesheet" href="https://cdn.coolcdn.cn/static/bootstrap-icons/1.13.1/css/bootstrap-icons.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<!-- ⚠️ 图标样式**本地内嵌**（字形已做子集化、base64 塞在 css 里）：
+     原先引用 cdn.coolcdn.cn 上的 bootstrap-icons，该 CDN 挂掉后整屏图标全空。
+     现在文件名换成 assets/css/icons.css —— 不要再改回外链。 -->
+<link rel="stylesheet" href="assets/css/icons.css">
+<!-- KaTeX 的样式与字体已随项目分发（assets/vendor/katex/），离线可用，勿改回外链 -->
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="assets/css/styles.css">
 <link rel="stylesheet" href="assets/css/markdown.css">
 <!-- ⚠️ 第 21 轮安全：原来是**协议相对** URL（//cdn.…），在 HTTP 部署时会走明文加载
@@ -280,7 +284,7 @@
           <div class="setting-row">
             <div class="setting-label">
               <i class="bi bi-stars"></i>
-              <div><div class="sl-title" data-i18n="renderRich">增强内容渲染</div><div class="sl-desc" data-i18n="renderRichDesc">渲染 LaTeX 公式与 Mermaid 图表（按需从 CDN 加载，可能略慢）</div></div>
+              <div><div class="sl-title" data-i18n="renderRich">增强内容渲染</div><div class="sl-desc" data-i18n="renderRichDesc">渲染 LaTeX 公式与 Mermaid 图表</div></div>
             </div>
             <label class="switch"><input type="checkbox" id="swRichRender"><span class="switch-track"><span class="switch-thumb"></span></span></label>
           </div>
@@ -722,11 +726,11 @@
               <div class="sl-desc" data-i18n="aboutDesc">纯前端 AI 对话客户端 · 所有数据仅保存在本机浏览器</div>
             </div>
           </div>
-          <a class="github-link" id="githubLink" href="https://github.com/gongzihanyoyo/LynkLLM-CE"
+          <a class="github-link" id="githubLink" href="https://github.com/Jitaimei-Studio/LynkLLM-CE"
              target="_blank" rel="noopener noreferrer">
             <i class="bi bi-github" aria-hidden="true"></i>
             <span data-i18n="openSource">开源仓库</span>
-            <span class="github-repo">gongzihanyoyo/LynkLLM-CE</span>
+            <span class="github-repo">Jitaimei-Studio/LynkLLM-CE</span>
             <i class="bi bi-box-arrow-up-right github-ext" aria-hidden="true"></i>
           </a>
           <div class="app-version">
@@ -1043,6 +1047,9 @@
   </div>
 </div>
 
+<!-- ⚠️ 兼容层必须**第一个**加载：它补的是 Promise / fetch / Object.assign 这类运行时 API，
+     后面所有脚本（含 store.js）都直接依赖它们。详见该文件顶部说明。 -->
+<script src="assets/js/compat.js"></script>
 <script src="assets/js/i18n.js"></script>
 <!-- ⚠️ version.js 必须在 store.js **之前**加载：store.js 的 APP_VERSION 从它派生 -->
 <script src="assets/js/version.js"></script>

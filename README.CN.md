@@ -6,12 +6,12 @@
 
 轻量级 BYOK 式 AI 聊天网页客户端
 
-<a href="https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/LICENSE"><img src="https://img.shields.io/github/license/gongzihanyoyo/LynkLLM-CE" alt="MIT License" /></a>
-<a href="https://github.com/gongzihanyoyo/LynkLLM-CE/releases"><img src="https://img.shields.io/github/release/gongzihanyoyo/LynkLLM-CE" alt="Latest" /></a>
+<a href="https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Jitaimei-Studio/LynkLLM-CE" alt="MIT License" /></a>
+<a href="https://github.com/Jitaimei-Studio/LynkLLM-CE/releases"><img src="https://img.shields.io/github/release/Jitaimei-Studio/LynkLLM-CE" alt="Latest" /></a>
 
 by [**Jitaimei Studio**](https://www.jitaimei.top)
 
-[English](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/README.md) | **简体中文**
+[English](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/README.md) | **简体中文**
 
 </div>
 
@@ -50,12 +50,12 @@ by [**Jitaimei Studio**](https://www.jitaimei.top)
 ## 注意事项
 
 - 对于部分 CORS 或混合内容限制，请[安装增强脚本](https://www.tampermonkey.net/script_installation.php#url=https://lynkllm-ce.pages.dev/LynkLLM-CE-Enhancer.user.js)。
-- 我们在 [`index.html`](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/index.html) 中设置了来自 [`busuanzi.cc`](https://www.busuanzi.cc)（不蒜子统计）的脚本用于统计访客数据（不会上传隐私信息）。如果您介意，请自行私有部署并移除相关代码。
+- 我们在 [`index.html`](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/index.html) 中设置了来自 [`busuanzi.cc`](https://www.busuanzi.cc)（不蒜子统计）的脚本用于统计访客数据（不会上传隐私信息）。如果您介意，请自行私有部署并移除相关代码。
 - 导出单个对话为Markdown文件时，您的图片将被匿名上传至[闪电图床](https://www.boltp.com)免费托管30天（如果有图片的话）。
 
 ## 许可证
 
-[MIT License](https://github.com/gongzihanyoyo/LynkLLM-CE/blob/main/LICENSE)
+[MIT License](https://github.com/Jitaimei-Studio/LynkLLM-CE/blob/main/LICENSE)
 
 ## 免责声明
 

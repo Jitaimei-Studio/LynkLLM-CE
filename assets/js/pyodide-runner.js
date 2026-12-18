@@ -1,3 +1,4 @@
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 /* ==========================================================================
    LynkLLM CE — Pyodide 运行时（主线程侧 API）
    --------------------------------------------------------------------------
@@ -24,48 +25,46 @@
 
   /* ⚠️ 版本固定：跟着 Pyodide 的发布走，不跟应用版本。
      换版本时记得同时改 SW 里的 PYODIDE_CACHE 名字，否则旧文件会被命中。 */
-  const PYODIDE_VERSION = '0.29.5';
-  const INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v' + PYODIDE_VERSION + '/full/';
-  const RUNTIME_CACHE = 'lynkllm-ce-pyodide-v1';
+  var PYODIDE_VERSION = '0.29.5';
+  var INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v' + PYODIDE_VERSION + '/full/';
+  var RUNTIME_CACHE = 'lynkllm-ce-pyodide-v1';
 
   /** 预加载的第三方包。numpy 只多 2.7MB，对「复杂计算」的收益很大 */
-  const PACKAGES = ['numpy'];
+  var PACKAGES = ['numpy'];
 
   /** 判断「已下载」用的探针文件 —— 它是运行时里最大、最不可缺的一个 */
-  const PROBE_FILE = 'pyodide.asm.wasm';
+  var PROBE_FILE = 'pyodide.asm.wasm';
 
   /* 超时区间（毫秒）。⚠️ 这三个值与 api.js 的 PY_TIMEOUT_MIN/MAX、store.js 的
      归一化、以及设置页的 30~300 是**同一件事**，改一处要一起改。 */
-  const MIN_TIMEOUT = 30000;       // 30s（下限）
-  const DEFAULT_TIMEOUT = 60000;   // 单次执行默认 60s（**不含**启动与排队，见 run()）
-  const MAX_TIMEOUT = 300000;      // 300s（上限）
+  var MIN_TIMEOUT = 30000; // 30s（下限）
+  var DEFAULT_TIMEOUT = 60000; // 单次执行默认 60s（**不含**启动与排队，见 run()）
+  var MAX_TIMEOUT = 300000; // 300s（上限）
   /* ⚠️ 安全网：执行超时是「收到 started 才开始计」的（这样冷启动编译 wasm 的
      28 秒不会被算进去）。代价是——万一 started 那条消息丢了，就再也没人计时了。
      所以这里再挂一个**兜底闹钟**（覆盖 启动 + 排队 + 执行），
      宁可晚一点报错，绝不能永远挂着。 */
-  const HARD_CEILING_MS = 180000;
-
-  let worker = null;
-  let workerReady = null;          // Promise
+  var HARD_CEILING_MS = 180000;
+  var worker = null;
+  var workerReady = null; // Promise
   /* ⚠️ 「热」必须表示**解释器真的起来了**（收到 ready），不能拿 workerReady 代替：
      workerReady 是在 `bootRuntime()` 一开始就被**同步赋值**的，
      用它当判据会让 `isWarm()` 在编译 wasm 的那 28 秒里一直谎报 true
      —— 界面上「运行时就绪」会瞬间出现，而其实还不能跑。 */
-  let warm = false;
-  let seq = 0;
-  const pending = new Map();       // id -> { resolve, reject, out, timer }
+  var warm = false;
+  var seq = 0;
+  var pending = new Map(); // id -> { resolve, reject, out, timer }
   /* ⚠️ 这里**不能**用「一个模块级回调」来表达"当前那次执行"：
      Pyodide 的 stdout/stderr 回调是注册一次长期有效的，而 Worker 那边已经
      把输出打上了 `runId`。按 id 路由到各自的缓冲，才不会出现
      「并发两次调用时前一次的 stdout 写进后一次」这种静默错数据。 */
 
-  const T = (k, fb) => {
-    const v = global.I18N && I18N.t ? I18N.t(k) : '';
-    return (v && v !== k) ? v : (fb || k);
+  var T = function T(k, fb) {
+    var v = global.I18N && I18N.t ? I18N.t(k) : '';
+    return v && v !== k ? v : fb || k;
   };
-
   function makeError(message, extra) {
-    const e = new Error(message);
+    var e = new Error(message);
     Object.assign(e, extra || {});
     return e;
   }
@@ -74,78 +73,118 @@
 
   function cacheOpen() {
     if (!global.caches) {
-      return Promise.reject(makeError(T('pyNoCache', '当前环境不支持本地缓存，无法下载运行时'),
-        { code: 'PY_NO_CACHE' }));
+      return Promise.reject(makeError(T('pyNoCache', '当前环境不支持本地缓存，无法下载运行时'), {
+        code: 'PY_NO_CACHE'
+      }));
     }
     return global.caches.open(RUNTIME_CACHE);
   }
 
   /** 运行时是否已经完整下载到本地 */
   function isDownloaded() {
-    return cacheOpen().then(cache =>
-      cache.match(INDEX_URL + PROBE_FILE).then(res => !!res)
-    ).catch(() => false);
+    return cacheOpen().then(function (cache) {
+      return cache.match(INDEX_URL + PROBE_FILE).then(function (res) {
+        return !!res;
+      });
+    }).catch(function () {
+      return false;
+    });
   }
 
   /** 已缓存的文件数与总字节数（设置页显示用） */
   function cacheStats() {
-    return cacheOpen().then(cache =>
-      cache.keys().then(keys => {
-        if (!keys.length) return { files: 0, bytes: 0, downloaded: false };
-        let bytes = 0;
-        return Promise.all(keys.map(req => cache.match(req).then(res => {
-          if (!res || !res.headers) return null;
-          // 优先用我们自己记的真实大小（见 fetchWithProgress 的说明）
-          const len = Number(res.headers.get('X-Lynk-Size'))
-            || Number(res.headers.get('content-length')) || 0;
-          bytes += len;
-          return null;
-        }))).then(() => ({ files: keys.length, bytes: bytes, downloaded: true }));
-      })
-    ).catch(() => ({ files: 0, bytes: 0, downloaded: false }));
+    return cacheOpen().then(function (cache) {
+      return cache.keys().then(function (keys) {
+        if (!keys.length) return {
+          files: 0,
+          bytes: 0,
+          downloaded: false
+        };
+        var bytes = 0;
+        return Promise.all(keys.map(function (req) {
+          return cache.match(req).then(function (res) {
+            if (!res || !res.headers) return null;
+            // 优先用我们自己记的真实大小（见 fetchWithProgress 的说明）
+            var len = Number(res.headers.get('X-Lynk-Size')) || Number(res.headers.get('content-length')) || 0;
+            bytes += len;
+            return null;
+          });
+        })).then(function () {
+          return {
+            files: keys.length,
+            bytes: bytes,
+            downloaded: true
+          };
+        });
+      });
+    }).catch(function () {
+      return {
+        files: 0,
+        bytes: 0,
+        downloaded: false
+      };
+    });
   }
 
   /** 清除运行时（停掉 Worker，避免它继续持有旧的 wasm 实例） */
   function clear() {
     killWorker();
     if (!global.caches) return Promise.resolve(false);
-    return global.caches.delete(RUNTIME_CACHE).catch(() => false);
+    return global.caches.delete(RUNTIME_CACHE).catch(function () {
+      return false;
+    });
   }
 
   /* ---------- 下载 ---------- */
 
   function fetchWithProgress(url, onProgress) {
-    return fetch(url, { cache: 'no-store' }).then(res => {
-      if (!res.ok) throw makeError('HTTP ' + res.status + ' — ' + url, { status: res.status });
-      const total = Number(res.headers.get('content-length')) || 0;
+    return fetch(url, {
+      cache: 'no-store'
+    }).then(function (res) {
+      if (!res.ok) throw makeError('HTTP ' + res.status + ' — ' + url, {
+        status: res.status
+      });
+      var total = Number(res.headers.get('content-length')) || 0;
       if (!res.body || !res.body.getReader || !total) {
         // 环境不支持流式读取 → 退回一次性读（进度只在完成时跳一下）
-        return res.blob().then(blob => {
+        return res.blob().then(function (blob) {
           if (onProgress) onProgress(blob.size, total || blob.size);
-          return new Response(blob, { status: 200, statusText: 'OK', headers: res.headers });
+          return new Response(blob, {
+            status: 200,
+            statusText: 'OK',
+            headers: res.headers
+          });
         });
       }
-      const reader = res.body.getReader();
-      const chunks = [];
-      let received = 0;
-      const pump = () => reader.read().then(({ done, value }) => {
-        if (done) return null;
-        chunks.push(value);
-        received += value.length;
-        if (onProgress) onProgress(received, total);
-        return pump();
-      });
-      return pump().then(() => {
-        const blob = new Blob(chunks);
+      var reader = res.body.getReader();
+      var chunks = [];
+      var received = 0;
+      var _pump = function pump() {
+        return reader.read().then(function (_ref) {
+          var done = _ref.done,
+            value = _ref.value;
+          if (done) return null;
+          chunks.push(value);
+          received += value.length;
+          if (onProgress) onProgress(received, total);
+          return _pump();
+        });
+      };
+      return _pump().then(function () {
+        var blob = new Blob(chunks);
         /* ⚠️ 必须把原始响应头带上（尤其是 Content-Type）：
            Pyodide 用 WebAssembly.instantiateStreaming 加载 wasm，
            响应头里没有 application/wasm 的话会直接失败。
            ⚠️ 另加一个 X-Lynk-Size 记录**真实字节数**：CDN 的
            Content-Length 是压缩后的大小（实测 wasm 8.2MB 只报 ~1MB），
            直接拿它当「占用体积」会明显偏小、误导用户。 */
-        const headers = new Headers(res.headers);
+        var headers = new Headers(res.headers);
         headers.set('X-Lynk-Size', String(blob.size));
-        return new Response(blob, { status: 200, statusText: 'OK', headers: headers });
+        return new Response(blob, {
+          status: 200,
+          statusText: 'OK',
+          headers: headers
+        });
       });
     });
   }
@@ -155,33 +194,42 @@
    * @param {(info:{done:number,total:number,file:string,percent:number})=>void} [onProgress]
    */
   function download(onProgress) {
-    let lock = null;
-    let files = [];
-    return fetch(INDEX_URL + 'pyodide-lock.json', { cache: 'no-store' })
-      .then(res => {
-        if (!res.ok) throw makeError('HTTP ' + res.status, { status: res.status });
-        return res.json();
-      })
-      .then(json => {
-        lock = json;
-        /* 清单由 coreFiles() 统一给出，下载与完整性校验共用一份，避免两处漂移。 */
-        files = coreFiles(lock);
-      })
-      .then(() => cacheOpen())
-      .then(cache => {
-        const total = files.length;
-        const failed = [];
-        const step = i => {
-          if (i >= total) return Promise.resolve();
-          const file = files[i];
-          const url = INDEX_URL + file;
-          const report = (received, size) => {
-            if (onProgress) {
-              onProgress({ done: i, total: total, file: file, received: received, size: size });
-            }
-          };
-          report(0, 0);
-          return fetchWithProgress(url, report).then(response =>
+    var lock = null;
+    var files = [];
+    return fetch(INDEX_URL + 'pyodide-lock.json', {
+      cache: 'no-store'
+    }).then(function (res) {
+      if (!res.ok) throw makeError('HTTP ' + res.status, {
+        status: res.status
+      });
+      return res.json();
+    }).then(function (json) {
+      lock = json;
+      /* 清单由 coreFiles() 统一给出，下载与完整性校验共用一份，避免两处漂移。 */
+      files = coreFiles(lock);
+    }).then(function () {
+      return cacheOpen();
+    }).then(function (cache) {
+      var total = files.length;
+      var failed = [];
+      var _step = function step(i) {
+        if (i >= total) return Promise.resolve();
+        var file = files[i];
+        var url = INDEX_URL + file;
+        var report = function report(received, size) {
+          if (onProgress) {
+            onProgress({
+              done: i,
+              total: total,
+              file: file,
+              received: received,
+              size: size
+            });
+          }
+        };
+        report(0, 0);
+        return fetchWithProgress(url, report).then(function (response) {
+          return (
             /* ⚠️⚠️ 这个 `cache.put` **必须 await**。
                早先写成 `.catch(() => {})` 不管它（fire-and-forget），结果是：
                `download()` 已经在跑「下一步」甚至已经 resolve 了，而前面几个
@@ -189,57 +237,70 @@
                pyodide.js / pyodide.asm.js / pyodide.asm.wasm 没写完），
                于是「已下载」是假的，离线启动直接超时。
                一句话：**「下载完成」必须等于「缓存写完」。** */
-            cache.put(url, response.clone()).catch(err => {
-              failed.push(file + ': ' + ((err && err.message) || err));
-            }).then(() => {
+            cache.put(url, response.clone()).catch(function (err) {
+              failed.push(file + ': ' + (err && err.message || err));
+            }).then(function () {
               if (onProgress) {
-                onProgress({ done: i + 1, total: total, file: file, received: 1, size: 1 });
+                onProgress({
+                  done: i + 1,
+                  total: total,
+                  file: file,
+                  received: 1,
+                  size: 1
+                });
               }
-              return step(i + 1);
+              return _step(i + 1);
             })
           );
-        };
-        return step(0).then(() => {
-          /* 有文件没写进去就是没下载成功 —— 如实报错，别让界面显示「已下载」。
-             （落盘失败却报成功，用户下次离线时会撞上一个无法解释的启动失败。） */
-          if (failed.length) {
-            throw makeError(T('pyDownloadFailed', '运行时下载失败') + ' — ' + failed.join('; '),
-              { code: 'PY_CACHE_PUT_FAILED', failed: failed });
-          }
-          /* 再验一次「探针文件真的在缓存里」：put 报成功但条目不在的情况
-             （磁盘满、配额被清）也要在这一步暴露，而不是留到离线启动时才炸。 */
-          return cache.match(INDEX_URL + PROBE_FILE).then(hit => {
-            if (!hit) {
-              throw makeError(T('pyDownloadFailed', '运行时下载失败') + ' — ' + PROBE_FILE,
-                { code: 'PY_CACHE_VERIFY_FAILED' });
-            }
-            return true;
-          });
-        }).then(() => {
-          /* ⚠️ 完整性校验（第 21 轮）：「都写进缓存了」不等于「内容是对的」。
-             分包按 lock 里的 sha256、核心文件按下载时记下的字节数。
-             不过就**如实报错**（提示清除后重下），别让它混进「已下载」状态 ——
-             否则用户会在离线启动时撞上一个无法解释的失败。
-             lock 直接复用内存里那份，不额外发请求。 */
-          return verifyRuntime(lock).then(v => {
-            if (!v.ok) {
-              throw makeError(T('pyIntegrityFailed', '运行时校验未通过') + ' — ' + v.problems.join('; '),
-                { code: 'PY_INTEGRITY_FAILED', problems: v.problems });
-            }
-            return true;
-          });
         });
-      })
-      .then(() => {
-        /* ⚠️ 下载完**顺手把解释器起起来**（不阻塞调用方）：
-           Pyodide 首次启动要编译/初始化 wasm，实测**约 28 秒** —— 如果
-           留到模型第一次调用时才做，很可能会撞上工具超时，用户看到的是
-           「Python 超时」而不是「正在准备运行时」。这里在设置页里就把它
-           预热掉，等用户回到对话时已经是热的（后续每次执行只要几秒）。
-           失败不影响「已下载」这个事实，首次调用时会再试一次。 */
-        bootRuntime().catch(() => null);
-        return true;
+      };
+      return _step(0).then(function () {
+        /* 有文件没写进去就是没下载成功 —— 如实报错，别让界面显示「已下载」。
+           （落盘失败却报成功，用户下次离线时会撞上一个无法解释的启动失败。） */
+        if (failed.length) {
+          throw makeError(T('pyDownloadFailed', '运行时下载失败') + ' — ' + failed.join('; '), {
+            code: 'PY_CACHE_PUT_FAILED',
+            failed: failed
+          });
+        }
+        /* 再验一次「探针文件真的在缓存里」：put 报成功但条目不在的情况
+           （磁盘满、配额被清）也要在这一步暴露，而不是留到离线启动时才炸。 */
+        return cache.match(INDEX_URL + PROBE_FILE).then(function (hit) {
+          if (!hit) {
+            throw makeError(T('pyDownloadFailed', '运行时下载失败') + ' — ' + PROBE_FILE, {
+              code: 'PY_CACHE_VERIFY_FAILED'
+            });
+          }
+          return true;
+        });
+      }).then(function () {
+        /* ⚠️ 完整性校验（第 21 轮）：「都写进缓存了」不等于「内容是对的」。
+           分包按 lock 里的 sha256、核心文件按下载时记下的字节数。
+           不过就**如实报错**（提示清除后重下），别让它混进「已下载」状态 ——
+           否则用户会在离线启动时撞上一个无法解释的失败。
+           lock 直接复用内存里那份，不额外发请求。 */
+        return verifyRuntime(lock).then(function (v) {
+          if (!v.ok) {
+            throw makeError(T('pyIntegrityFailed', '运行时校验未通过') + ' — ' + v.problems.join('; '), {
+              code: 'PY_INTEGRITY_FAILED',
+              problems: v.problems
+            });
+          }
+          return true;
+        });
       });
+    }).then(function () {
+      /* ⚠️ 下载完**顺手把解释器起起来**（不阻塞调用方）：
+         Pyodide 首次启动要编译/初始化 wasm，实测**约 28 秒** —— 如果
+         留到模型第一次调用时才做，很可能会撞上工具超时，用户看到的是
+         「Python 超时」而不是「正在准备运行时」。这里在设置页里就把它
+         预热掉，等用户回到对话时已经是热的（后续每次执行只要几秒）。
+         失败不影响「已下载」这个事实，首次调用时会再试一次。 */
+      bootRuntime().catch(function () {
+        return null;
+      });
+      return true;
+    });
   }
 
   /* ---------- 完整性校验（第 21 轮安全，H1） ----------
@@ -257,90 +318,125 @@
    */
   function sha256Hex(buf) {
     if (!global.crypto || !global.crypto.subtle) return Promise.resolve('');
-    return global.crypto.subtle.digest('SHA-256', buf).then(d => {
-      const a = new Uint8Array(d);
-      let s = '';
-      for (let i = 0; i < a.length; i++) s += a[i].toString(16).padStart(2, '0');
+    return global.crypto.subtle.digest('SHA-256', buf).then(function (d) {
+      var a = new Uint8Array(d);
+      var s = '';
+      for (var i = 0; i < a.length; i++) s += a[i].toString(16).padStart(2, '0');
       return s;
-    }).catch(() => '');
+    }).catch(function () {
+      return '';
+    });
   }
 
   /** 运行时文件清单（核心文件 + lock 里的分包）：下载与校验**共用同一份**，避免两处漂移 */
   function coreFiles(lock) {
-    const files = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm',
-      'python_stdlib.zip', 'pyodide-lock.json'];
-    (PACKAGES || []).forEach(name => {
-      const p = lock && lock.packages && lock.packages[name];
+    var files = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
+    (PACKAGES || []).forEach(function (name) {
+      var p = lock && lock.packages && lock.packages[name];
       if (p && p.file_name) files.push(p.file_name);
     });
-    return files.filter((f, i) => files.indexOf(f) === i);
+    return files.filter(function (f, i) {
+      return files.indexOf(f) === i;
+    });
   }
 
   /** 校验已缓存的运行时；返回 { ok, checked, problems[] } */
   function verifyRuntime(knownLock) {
-    const lockPromise = knownLock ? Promise.resolve(knownLock)
-      : fetch(INDEX_URL + 'pyodide-lock.json', { cache: 'no-store' })
-        .then(r => (r && r.ok) ? r.json() : null).catch(() => null);
-    return Promise.all([cacheOpen(), lockPromise]).then(([cache, lock]) => {
-      const hashOf = {};
+    var lockPromise = knownLock ? Promise.resolve(knownLock) : fetch(INDEX_URL + 'pyodide-lock.json', {
+      cache: 'no-store'
+    }).then(function (r) {
+      return r && r.ok ? r.json() : null;
+    }).catch(function () {
+      return null;
+    });
+    return Promise.all([cacheOpen(), lockPromise]).then(function (_ref2) {
+      var cache = _ref2[0],
+        lock = _ref2[1];
+      var hashOf = {};
       if (lock && lock.packages) {
-        Object.keys(lock.packages).forEach(n => {
-          const pkg = lock.packages[n];
+        Object.keys(lock.packages).forEach(function (n) {
+          var pkg = lock.packages[n];
           if (pkg && pkg.file_name && pkg.sha256) hashOf[pkg.file_name] = String(pkg.sha256).toLowerCase();
         });
       }
-      const problems = [];
-      let checked = 0;
-      return coreFiles(lock).reduce((chain, file) => chain.then(() => {
-        return cache.match(INDEX_URL + file).then(hit => {
-          if (!hit) { problems.push(file + ': 缓存里没有'); return; }
-          return hit.arrayBuffer().then(raw => {
-            const buf = new Uint8Array(raw);
-            checked++;
-            const want = hashOf[file];
-            if (want) {
-              return sha256Hex(buf).then(got => {
-                if (got && got !== want) problems.push(file + ': 哈希不符');
-              });
+      var problems = [];
+      var checked = 0;
+      return coreFiles(lock).reduce(function (chain, file) {
+        return chain.then(function () {
+          return cache.match(INDEX_URL + file).then(function (hit) {
+            if (!hit) {
+              problems.push(file + ': 缓存里没有');
+              return;
             }
-            const recorded = Number(hit.headers && hit.headers.get('X-Lynk-Size'));
-            if (recorded > 0 && recorded !== buf.length) problems.push(file + ': 大小不符');
+            return hit.arrayBuffer().then(function (raw) {
+              var buf = new Uint8Array(raw);
+              checked++;
+              var want = hashOf[file];
+              if (want) {
+                return sha256Hex(buf).then(function (got) {
+                  if (got && got !== want) problems.push(file + ': 哈希不符');
+                });
+              }
+              var recorded = Number(hit.headers && hit.headers.get('X-Lynk-Size'));
+              if (recorded > 0 && recorded !== buf.length) problems.push(file + ': 大小不符');
+            });
+          }).catch(function (err) {
+            problems.push(file + ': ' + (err && err.message || err));
           });
-        }).catch(err => { problems.push(file + ': ' + ((err && err.message) || err)); });
-      }), Promise.resolve()).then(() => ({
-        ok: problems.length === 0 && checked > 0, checked: checked, problems: problems
-      }));
+        });
+      }, Promise.resolve()).then(function () {
+        return {
+          ok: problems.length === 0 && checked > 0,
+          checked: checked,
+          problems: problems
+        };
+      });
     });
   }
 
   /** 运行时是否已经热好（解释器真的起来了；下载之后会自动预热） */
-  function isWarm() { return warm === true; }
+  function isWarm() {
+    return warm === true;
+  }
 
   /** 真正把 Python 解释器起来（会读缓存，很快） */
   function bootRuntime() {
     if (workerReady) return workerReady;
-    workerReady = new Promise((resolve, reject) => {
-      let w;
+    workerReady = new Promise(function (resolve, reject) {
+      var w;
       try {
         w = new global.Worker('assets/js/pyodide-worker.js');
       } catch (e) {
-        reject(makeError(T('pyNoWorker', '无法创建 Worker（当前环境不支持）'), { code: 'PY_NO_WORKER' }));
+        reject(makeError(T('pyNoWorker', '无法创建 Worker（当前环境不支持）'), {
+          code: 'PY_NO_WORKER'
+        }));
         return;
       }
       worker = w;
-      const timer = setTimeout(() => {
+      var timer = setTimeout(function () {
         cleanup();
-        reject(makeError(T('pyBootTimeout', 'Python 运行时启动超时'), { code: 'PY_BOOT_TIMEOUT' }));
+        reject(makeError(T('pyBootTimeout', 'Python 运行时启动超时'), {
+          code: 'PY_BOOT_TIMEOUT'
+        }));
       }, 60000);
-      const cleanup = () => { clearTimeout(timer); w.removeEventListener('message', onMsg); };
-
+      var cleanup = function cleanup() {
+        clearTimeout(timer);
+        w.removeEventListener('message', onMsg);
+      };
       function onMsg(e) {
-        const d = e.data || {};
-        if (d.type === 'ready') { cleanup(); warm = true; resolve(d.version || ''); return; }
+        var d = e.data || {};
+        if (d.type === 'ready') {
+          cleanup();
+          warm = true;
+          resolve(d.version || '');
+          return;
+        }
         if (d.type === 'boot-error') {
           cleanup();
           warm = false;
-          reject(makeError(d.message || T('pyBootFailed', 'Python 运行时启动失败'), { code: 'PY_BOOT_FAILED' }));
+          reject(makeError(d.message || T('pyBootFailed', 'Python 运行时启动失败'), {
+            code: 'PY_BOOT_FAILED'
+          }));
         }
       }
       w.addEventListener('message', onMsg);
@@ -348,42 +444,49 @@
          握手只管 ready/boot-error，跑代码的结果由 attachWorker 处理。
          两者都挂在同一个 Worker 上，互不干扰。 */
       attachWorker(w);
-      w.postMessage({ type: 'boot', indexURL: INDEX_URL, packages: PACKAGES });
-    }).catch(err => {
-      workerReady = null;      // 允许下次重试
+      w.postMessage({
+        type: 'boot',
+        indexURL: INDEX_URL,
+        packages: PACKAGES
+      });
+    }).catch(function (err) {
+      workerReady = null; // 允许下次重试
       warm = false;
       killWorker();
       throw err;
     });
     return workerReady;
   }
-
   function killWorker() {
     warm = false;
     if (worker) {
-      try { worker.terminate(); } catch (e) { /* noop */ }
+      try {
+        worker.terminate();
+      } catch (e) {/* noop */}
       worker = null;
     }
     workerReady = null;
     // 还在等结果的调用要立刻失败，别让它们永远挂着
-    pending.forEach(p => {
+    pending.forEach(function (p) {
       clearTimeout(p.timer);
-      p.reject(makeError(T('pyAborted', '执行已中止'), { code: 'PY_ABORTED' }));
+      p.reject(makeError(T('pyAborted', '执行已中止'), {
+        code: 'PY_ABORTED'
+      }));
     });
     pending.clear();
   }
 
   /** 全局消息分发：输出按 `runId` 归位到对应那次执行 */
   function attachWorker(w) {
-    w.addEventListener('message', e => {
-      const d = e.data || {};
+    w.addEventListener('message', function (e) {
+      var d = e.data || {};
       /* ⚠️ 形状校验（第 21 轮安全，L9）：Worker 消息**一律**当成不可信输入。
          runId / text 都直接被用来定位输出、拼进界面；缺字段时轻则错配到别的执行、
          重则把 `undefined` 写进 stderr。校验很便宜，没理由不做。 */
-      if (!d || typeof d !== 'object' || typeof d.type !== 'string') return;
+      if (!d || _typeof(d) !== 'object' || typeof d.type !== 'string') return;
       if (d.type === 'stdout' || d.type === 'stderr') {
         if (typeof d.text !== 'string') return;
-        const target = d.runId != null ? pending.get(d.runId) : null;
+        var target = d.runId != null ? pending.get(d.runId) : null;
         if (target) {
           target.out[d.type] += (target.out[d.type] ? '\n' : '') + d.text;
           if (target.onLine) target.onLine(d.type, d.text);
@@ -392,9 +495,11 @@
       }
       if (d.type === 'boot-error') {
         // 运行中途运行时挂了：把当前这次执行标失败
-        pending.forEach(p => {
+        pending.forEach(function (p) {
           clearTimeout(p.timer);
-          p.reject(makeError(d.message || T('pyBootFailed', 'Python 运行时启动失败'), { code: 'PY_BOOT_FAILED' }));
+          p.reject(makeError(d.message || T('pyBootFailed', 'Python 运行时启动失败'), {
+            code: 'PY_BOOT_FAILED'
+          }));
         });
         pending.clear();
         return;
@@ -409,21 +514,31 @@
         /* 真正开始执行了 → 这时候才起执行超时（见 pyodide-worker 里的说明）。
            ⚠️ 必须经由 pending 条目上的 `armTimeout` 调用：那个闭包定义在 run()
            的 Promise 内部，这里直接写 `armTimeout(t)` 是取不到的（会 ReferenceError）。 */
-        const t = pending.get(d.id);
+        var t = pending.get(d.id);
         if (t && !t.timer && typeof t.armTimeout === 'function') t.timer = t.armTimeout(t);
         return;
       }
       if (d.type !== 'result' && d.type !== 'error') return;
-      const p = pending.get(d.id);
+      var p = pending.get(d.id);
       if (!p) return;
       pending.delete(d.id);
       clearTimeout(p.timer);
       if (d.type === 'error') {
-        p.resolve({ stdout: p.out.stdout, stderr: p.out.stderr, result: '',
-          error: d.message || 'error', traceback: d.traceback || '' });
+        p.resolve({
+          stdout: p.out.stdout,
+          stderr: p.out.stderr,
+          result: '',
+          error: d.message || 'error',
+          traceback: d.traceback || ''
+        });
       } else {
-        p.resolve({ stdout: p.out.stdout, stderr: p.out.stderr, result: d.result || '',
-          error: '', traceback: '' });
+        p.resolve({
+          stdout: p.out.stdout,
+          stderr: p.out.stderr,
+          result: d.result || '',
+          error: '',
+          traceback: ''
+        });
       }
     });
   }
@@ -436,37 +551,48 @@
    */
   function run(code, opts) {
     opts = opts || {};
-    const started = Date.now();
+    var started = Date.now();
     /* 夹到 [30s, 300s]：调用方（chat.js / 设置页 / 模型传的 timeout）都可能给越界值，
        这里是最后一道闸 —— 不能让模型随手传个 99999 就把页面挂住五分钟以上。 */
-    const timeout = Math.min(MAX_TIMEOUT, Math.max(MIN_TIMEOUT, Number(opts.timeout) || DEFAULT_TIMEOUT));
-    const out = { stdout: '', stderr: '' };
+    var timeout = Math.min(MAX_TIMEOUT, Math.max(MIN_TIMEOUT, Number(opts.timeout) || DEFAULT_TIMEOUT));
+    var out = {
+      stdout: '',
+      stderr: ''
+    };
     /* 输出累积由 attachWorker 按 runId 直接写进 `out`（见那里的说明），
        这里不需要任何"全局当前回调"的状态。 */
 
     if (opts.signal && opts.signal.aborted) {
-      return Promise.reject(makeError(T('pyAborted', '执行已中止'), { code: 'PY_ABORTED' }));
+      return Promise.reject(makeError(T('pyAborted', '执行已中止'), {
+        code: 'PY_ABORTED'
+      }));
     }
-
-    return bootRuntime().then(() => {
-      if (!worker) throw makeError(T('pyAborted', '执行已中止'), { code: 'PY_ABORTED' });
-      const id = ++seq;
-      return new Promise((resolve, reject) => {
+    return bootRuntime().then(function () {
+      if (!worker) throw makeError(T('pyAborted', '执行已中止'), {
+        code: 'PY_ABORTED'
+      });
+      var id = ++seq;
+      return new Promise(function (_resolve, _reject) {
         /* ⚠️ 计时**不在这里**起：这里是「刚排进队列」，前面可能还压着别的执行、
            而且解释器可能还没启动（冷启动要编译 wasm，实测约 28 秒）。
            把等待时间算进「执行超时」会导致第一次调用动辄误报超时。
            真正开始执行时 Worker 会发 `started`，那时才起表（见下面的 armTimeout）。 */
-        const armTimeout = (entry) => setTimeout(() => {
-          /* ⚠️ 超时必须 terminate 而不是「喊停」：Python 是同步执行的，
-             没法在 Worker 里安全打断。终止后 Worker 会被重建（下次调用时），
-             这正是放在 Worker 里跑的意义。 */
-          pending.delete(id);
-          killWorker();
-          reject(makeError(T('pyTimeout', '执行超时（{0} 秒）').replace('{0}', String(Math.round(timeout / 1000))),
-            { code: 'PY_TIMEOUT', stdout: out.stdout, stderr: out.stderr }));
-        }, timeout);   // ← 执行计时：由 started 触发
-        const clearAll = () => {
-          const entry = pending.get(id);
+        var armTimeout = function armTimeout(entry) {
+          return setTimeout(function () {
+            /* ⚠️ 超时必须 terminate 而不是「喊停」：Python 是同步执行的，
+               没法在 Worker 里安全打断。终止后 Worker 会被重建（下次调用时），
+               这正是放在 Worker 里跑的意义。 */
+            pending.delete(id);
+            killWorker();
+            _reject(makeError(T('pyTimeout', '执行超时（{0} 秒）').replace('{0}', String(Math.round(timeout / 1000))), {
+              code: 'PY_TIMEOUT',
+              stdout: out.stdout,
+              stderr: out.stderr
+            }));
+          }, timeout);
+        }; // ← 执行计时：由 started 触发
+        var clearAll = function clearAll() {
+          var entry = pending.get(id);
           if (entry) {
             if (entry.timer) clearTimeout(entry.timer);
             if (entry.hard) clearTimeout(entry.hard);
@@ -474,12 +600,15 @@
           }
         };
         /* 兜底闹钟：无论卡在哪一步，最多这么久必须出结果（见 HARD_CEILING_MS 说明） */
-        const hard = setTimeout(() => {
+        var hard = setTimeout(function () {
           if (!pending.has(id)) return;
           pending.delete(id);
           killWorker();
-          reject(makeError(T('pyTimeout', '执行超时（{0} 秒）').replace('{0}', String(Math.round(timeout / 1000))),
-            { code: 'PY_TIMEOUT', stdout: out.stdout, stderr: out.stderr }));
+          _reject(makeError(T('pyTimeout', '执行超时（{0} 秒）').replace('{0}', String(Math.round(timeout / 1000))), {
+            code: 'PY_TIMEOUT',
+            stdout: out.stdout,
+            stderr: out.stderr
+          }));
         }, timeout + HARD_CEILING_MS);
 
         /* ⚠️ 内存 watchdog（第 21 轮安全，M5）。
@@ -492,58 +621,82 @@
            是个真会误伤的设计）：performance.memory 量的是**整个标签页**的堆，
            而用户对话里可能存着一堆大图 —— 页面本来就有 1GB 堆时，
            任何一次 `print(1+1)` 都会被当成 OOM 杀掉，用户完全摸不着头脑。 */
-        const memGrowLimit = (function () {
-          const mem = navigator.deviceMemory || 0;
-          if (mem <= 0) return 1024 * 1024 * 1024;          // 未知 → 允许涨 1GB
+        var memGrowLimit = function () {
+          var mem = navigator.deviceMemory || 0;
+          if (mem <= 0) return 1024 * 1024 * 1024; // 未知 → 允许涨 1GB
           if (mem <= 2) return 512 * 1024 * 1024;
           if (mem <= 4) return 900 * 1024 * 1024;
           return 1400 * 1024 * 1024;
-        })();
+        }();
         /* 本次执行的**基线堆占用**：之后只看增量 */
-        const memBase = (global.performance && global.performance.memory
-          && performance.memory.usedJSHeapSize) || 0;
-        let memGuard = null;
+        var memBase = global.performance && global.performance.memory && performance.memory.usedJSHeapSize || 0;
+        var memGuard = null;
         if (global.performance && global.performance.memory && global.performance.memory.usedJSHeapSize !== undefined) {
-          memGuard = setInterval(() => {
+          memGuard = setInterval(function () {
             if (!pending.has(id)) return;
-            const used = performance.memory.usedJSHeapSize || 0;
+            var used = performance.memory.usedJSHeapSize || 0;
             if (used - memBase > memGrowLimit) {
               pending.delete(id);
               clearInterval(memGuard);
               killWorker();
-              reject(makeError(T('pyOutOfMemory', '内存占用过高，已强制终止本次执行'),
-                { code: 'PY_OOM', stdout: out.stdout, stderr: out.stderr }));
+              _reject(makeError(T('pyOutOfMemory', '内存占用过高，已强制终止本次执行'), {
+                code: 'PY_OOM',
+                stdout: out.stdout,
+                stderr: out.stderr
+              }));
             }
           }, 1500);
         }
-
         pending.set(id, {
-          resolve: r => { clearAll(); resolve(Object.assign({ ms: Date.now() - started }, r)); },
-          reject: e => { clearAll(); reject(e); },
-          out: out, timer: null, hard: hard, armTimeout: armTimeout, timeout: timeout,
+          resolve: function resolve(r) {
+            clearAll();
+            _resolve(Object.assign({
+              ms: Date.now() - started
+            }, r));
+          },
+          reject: function reject(e) {
+            clearAll();
+            _reject(e);
+          },
+          out: out,
+          timer: null,
+          hard: hard,
+          armTimeout: armTimeout,
+          timeout: timeout,
           memGuard: memGuard,
           /* 本次执行自己的输出回调：由 attachWorker 按 runId 找到这条记录后再调 */
           onLine: opts.onLine || null
         });
-        const onAbort = () => {
-          const entry = pending.get(id);
+        var onAbort = function onAbort() {
+          var entry = pending.get(id);
           if (entry && entry.timer) clearTimeout(entry.timer);
           if (entry && entry.hard) clearTimeout(entry.hard);
           pending.delete(id);
           killWorker();
-          reject(makeError(T('pyAborted', '执行已中止'), { code: 'PY_ABORTED' }));
+          _reject(makeError(T('pyAborted', '执行已中止'), {
+            code: 'PY_ABORTED'
+          }));
         };
-        if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
-        worker.postMessage({ type: 'run', id: id, code: code, indexURL: INDEX_URL, packages: PACKAGES });
+        if (opts.signal) opts.signal.addEventListener('abort', onAbort, {
+          once: true
+        });
+        worker.postMessage({
+          type: 'run',
+          id: id,
+          code: code,
+          indexURL: INDEX_URL,
+          packages: PACKAGES
+        });
       });
-    }).catch(err => {
+    }).catch(function (err) {
       throw err;
     });
   }
 
   /** 已经在跑吗（设置页用来避免重复操作） */
-  function isBusy() { return pending.size > 0; }
-
+  function isBusy() {
+    return pending.size > 0;
+  }
   global.PyodideRunner = {
     VERSION: PYODIDE_VERSION,
     INDEX_URL: INDEX_URL,

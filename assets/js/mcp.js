@@ -1,3 +1,4 @@
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 /* ==========================================================================
    LynkLLM CE — MCP 客户端（Streamable HTTP 传输）
    --------------------------------------------------------------------------
@@ -29,69 +30,62 @@
   'use strict';
 
   /** 客户端支持的协议版本（initialize 时上报；服务端可能回一个它自己的） */
-  const PROTOCOL_VERSION = '2025-06-18';
-  const CLIENT_INFO = { name: 'LynkLLM-CE', version: '1.0' };
-
-  const TIMEOUT_CONNECT = 20000;
-  const TIMEOUT_LIST = 20000;
-  const TIMEOUT_CALL = 120000;
+  var PROTOCOL_VERSION = '2025-06-18';
+  var CLIENT_INFO = {
+    name: 'LynkLLM-CE',
+    version: '1.0'
+  };
+  var TIMEOUT_CONNECT = 20000;
+  var TIMEOUT_LIST = 20000;
+  var TIMEOUT_CALL = 120000;
 
   /* 这些头由本模块自己管理，用户在界面上填的会被忽略 ——
      填错了会直接把 JSON-RPC 的传输层打乱（例如把 Accept 改成 application/json → 406）。 */
-  const RESERVED_HEADERS = [
-    'content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version',
-    'host', 'content-length', 'origin', 'referer'
-  ];
+  var RESERVED_HEADERS = ['content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version', 'host', 'content-length', 'origin', 'referer'];
 
   /** 会话缓存：server.id -> { sessionId, protocolVersion, at } */
-  const sessions = {};
+  var sessions = {};
 
   /** 工具列表缓存：server.id -> { tools, at, signature } */
-  const toolCache = {};
+  var toolCache = {};
+  var LIST_TTL = 60000; // 工具列表缓存 60 秒，避免每轮对话都重列一遍
 
-  const LIST_TTL = 60000;   // 工具列表缓存 60 秒，避免每轮对话都重列一遍
-
-  const T = (k, fb) => {
-    const v = global.I18N && I18N.t ? I18N.t(k) : '';
-    return (v && v !== k) ? v : (fb || k);
+  var T = function T(k, fb) {
+    var v = global.I18N && I18N.t ? I18N.t(k) : '';
+    return v && v !== k ? v : fb || k;
   };
-
   function makeError(message, extra) {
-    const e = new Error(message);
+    var e = new Error(message);
     Object.assign(e, extra || {});
     return e;
   }
 
   /** 一次请求的「配置指纹」：地址或自定义头变了，缓存的会话/工具都要作废 */
   function signatureOf(server) {
-    const hs = (server.headers || []).map(h => h.name.toLowerCase() + '=' + h.value).join('&');
+    var hs = (server.headers || []).map(function (h) {
+      return h.name.toLowerCase() + '=' + h.value;
+    }).join('&');
     return server.url + '|' + (server.corsBypass ? '1' : '0') + '|' + hs;
   }
-
   function effectiveHeaders(server, extra) {
     // 用户自定义头（剔除保留头）打底，再叠上本模块管理的头
-    const user = global.Store && Store.headersToObject
-      ? Store.headersToObject(server.headers, RESERVED_HEADERS)
-      : {};
+    var user = global.Store && Store.headersToObject ? Store.headersToObject(server.headers, RESERVED_HEADERS) : {};
     return Object.assign(user, extra || {});
   }
-
   function headersOf(res) {
     // 兼容 Headers 对象与老式 XHR 风格
     try {
       if (res.headers && typeof res.headers.get === 'function') return res.headers;
-    } catch (e) { /* noop */ }
+    } catch (e) {/* noop */}
     return null;
   }
-
   function sessionIdOf(res) {
-    const h = headersOf(res);
+    var h = headersOf(res);
     if (!h) return '';
     return h.get('mcp-session-id') || h.get('Mcp-Session-Id') || '';
   }
-
   function contentTypeOf(res) {
-    const h = headersOf(res);
+    var h = headersOf(res);
     if (!h) return '';
     return String(h.get('content-type') || '').toLowerCase();
   }
@@ -104,34 +98,39 @@
    * @param {number|string} wantId 关心的 JSON-RPC id（SSE 里可能夹带多条消息，只取匹配的）
    */
   function parseBody(text, ctype, wantId) {
-    const raw = String(text || '').trim();
+    var raw = String(text || '').trim();
     if (!raw) return null;
-
-    const messages = [];
+    var messages = [];
     if (ctype.indexOf('text/event-stream') >= 0 || /^event:/.test(raw) || /^data:/.test(raw)) {
-      raw.split(/\r?\n/).forEach(line => {
-        const m = /^data:\s*(.*)$/.exec(line);
+      raw.split(/\r?\n/).forEach(function (line) {
+        var m = /^data:\s*(.*)$/.exec(line);
         if (!m) return;
-        const payload = m[1].trim();
+        var payload = m[1].trim();
         if (!payload || payload === '[DONE]') return;
-        try { messages.push(JSON.parse(payload)); } catch (e) { /* 跳过坏行 */ }
+        try {
+          messages.push(JSON.parse(payload));
+        } catch (e) {/* 跳过坏行 */}
       });
     } else {
       try {
-        const j = JSON.parse(raw);
+        var j = JSON.parse(raw);
         // 顺手兼容「响应体是数组」的实现（批量 JSON-RPC）
-        if (Array.isArray(j)) j.forEach(x => messages.push(x));
-        else messages.push(j);
+        if (Array.isArray(j)) j.forEach(function (x) {
+          return messages.push(x);
+        });else messages.push(j);
       } catch (e) {
-        throw makeError(T('mcpErrBadResponse', '服务器返回的不是合法 JSON') + '：' + raw.slice(0, 200),
-          { code: 'MCP_BAD_RESPONSE', body: raw });
+        throw makeError(T('mcpErrBadResponse', '服务器返回的不是合法 JSON') + '：' + raw.slice(0, 200), {
+          code: 'MCP_BAD_RESPONSE',
+          body: raw
+        });
       }
     }
-
     if (!messages.length) return null;
     if (wantId === undefined || wantId === null) return messages[0];
     // 优先返回 id 匹配的那条；没有匹配就退回最后一条（有些实现不回 id）
-    const hit = messages.find(m => m && String(m.id) === String(wantId));
+    var hit = messages.find(function (m) {
+      return m && String(m.id) === String(wantId);
+    });
     return hit || messages[messages.length - 1];
   }
 
@@ -149,53 +148,62 @@
        正确做法：照常发请求；**失败了**再根据上下文把原因说清楚
        （见 normalizeError 里的混合内容分支）。 */
 
-    const useSession = opts.session !== undefined ? opts.session : (sessions[server.id] || {}).sessionId;
-    const id = opts.notify ? undefined : (rpc._seq = (rpc._seq || 0) + 1);
-
-    const body = { jsonrpc: '2.0', method: method };
+    var useSession = opts.session !== undefined ? opts.session : (sessions[server.id] || {}).sessionId;
+    var id = opts.notify ? undefined : rpc._seq = (rpc._seq || 0) + 1;
+    var body = {
+      jsonrpc: '2.0',
+      method: method
+    };
     if (id !== undefined) body.id = id;
     if (params !== undefined) body.params = params;
-
-    const headers = effectiveHeaders(server, {
+    var headers = effectiveHeaders(server, {
       'Content-Type': 'application/json',
       // ⚠️ 必须是这两个（见文件头第 2 条），少一个官方 SDK 就 406
       'Accept': 'application/json, text/event-stream'
     });
     if (useSession) headers['Mcp-Session-Id'] = useSession;
     // 初始化之后按规范带上协商好的协议版本
-    const pv = opts.protocolVersion || (sessions[server.id] || {}).protocolVersion;
+    var pv = opts.protocolVersion || (sessions[server.id] || {}).protocolVersion;
     if (pv && method !== 'initialize') headers['MCP-Protocol-Version'] = pv;
-
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(makeError('timeout', { code: 'TIMEOUT' })), opts.timeout || TIMEOUT_LIST);
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () {
+      return ctrl.abort(makeError('timeout', {
+        code: 'TIMEOUT'
+      }));
+    }, opts.timeout || TIMEOUT_LIST);
     // 外部 signal（用户点「停止」）也要能中断
     if (opts.signal) {
-      if (opts.signal.aborted) ctrl.abort();
-      else opts.signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+      if (opts.signal.aborted) ctrl.abort();else opts.signal.addEventListener('abort', function () {
+        return ctrl.abort();
+      }, {
+        once: true
+      });
     }
-
-    const doFetch = (global.API && API.httpFetch) ? API.httpFetch : global.fetch.bind(global);
-
+    var doFetch = global.API && API.httpFetch ? API.httpFetch : global.fetch.bind(global);
     return doFetch(server.url, {
       method: 'POST',
-      headers,
+      headers: headers,
       body: JSON.stringify(body),
       signal: ctrl.signal,
       mode: 'cors',
       credentials: 'omit',
       cache: 'no-store',
       referrerPolicy: 'no-referrer'
-    }).then(res => {
-      const sid = sessionIdOf(res) || useSession || '';
-      const ctype = contentTypeOf(res);
-
+    }).then(function (res) {
+      var sid = sessionIdOf(res) || useSession || '';
+      var ctype = contentTypeOf(res);
       if (res.status === 202 || res.status === 204) {
-        return { result: null, error: null, sessionId: sid, res };
+        return {
+          result: null,
+          error: null,
+          sessionId: sid,
+          res: res
+        };
       }
-      return res.text().then(text => {
-        const msg = parseBody(text, ctype, id);
+      return res.text().then(function (text) {
+        var msg = parseBody(text, ctype, id);
         if (!res.ok) {
-          const detail = (msg && msg.error && msg.error.message) || text.slice(0, 200) || ('HTTP ' + res.status);
+          var detail = msg && msg.error && msg.error.message || text.slice(0, 200) || 'HTTP ' + res.status;
           throw makeError(detail, {
             code: 'MCP_HTTP_' + res.status,
             status: res.status,
@@ -203,18 +211,34 @@
           });
         }
         if (!msg) {
-          if (opts.notify) return { result: null, error: null, sessionId: sid, res };
-          throw makeError(T('mcpErrBadResponse', '服务器返回的不是合法 JSON'), { code: 'MCP_BAD_RESPONSE' });
+          if (opts.notify) return {
+            result: null,
+            error: null,
+            sessionId: sid,
+            res: res
+          };
+          throw makeError(T('mcpErrBadResponse', '服务器返回的不是合法 JSON'), {
+            code: 'MCP_BAD_RESPONSE'
+          });
         }
         if (msg.error) {
-          throw makeError((msg.error && msg.error.message) || 'MCP error',
-            { code: 'MCP_RPC_' + (msg.error.code || ''), rpcError: msg.error });
+          throw makeError(msg.error && msg.error.message || 'MCP error', {
+            code: 'MCP_RPC_' + (msg.error.code || ''),
+            rpcError: msg.error
+          });
         }
-        return { result: msg.result, error: null, sessionId: sid, res };
+        return {
+          result: msg.result,
+          error: null,
+          sessionId: sid,
+          res: res
+        };
       });
-    }).catch(err => {
+    }).catch(function (err) {
       throw normalizeError(err, server.url);
-    }).finally(() => clearTimeout(timer));
+    }).finally(function () {
+      return clearTimeout(timer);
+    });
   }
 
   /**
@@ -224,27 +248,30 @@
    */
   function normalizeError(err, url) {
     if (!err) return makeError('unknown');
-    if (err.name === 'AbortError' || (err.code === 'TIMEOUT')) {
-      return makeError(T('mcpErrTimeout', '连接超时'), { code: 'TIMEOUT' });
+    if (err.name === 'AbortError' || err.code === 'TIMEOUT') {
+      return makeError(T('mcpErrTimeout', '连接超时'), {
+        code: 'TIMEOUT'
+      });
     }
     if (err.code && String(err.code).indexOf('MCP_') === 0) return err;
     // 网络层错误：浏览器只会给一句「Failed to fetch」，这里翻译成可操作的话
-    const isNet = /failed to fetch|networkerror|load failed/i.test(String(err.message || ''));
+    var isNet = /failed to fetch|networkerror|load failed/i.test(String(err.message || ''));
     if (isNet) {
       /* 混合内容（https 页面 → http 地址）是最常见、也最难自己猜到的原因，
          单独给一句更准确的话。注意这是**失败之后**的解释，不是提前拦。
          ⚠️ 注意：loopback（127.0.0.1 / localhost）在部分浏览器里不受混合内容
          限制，所以这条路能走通就不要报错 —— 我们只在**真的失败**时才这么说。 */
-      const mixed = url && global.Enhancer && Enhancer.isMixedContent && Enhancer.isMixedContent(url);
+      var mixed = url && global.Enhancer && Enhancer.isMixedContent && Enhancer.isMixedContent(url);
       if (mixed) {
-        return makeError(T('mcpErrMixedContent',
-          '网络请求失败：当前页面是 HTTPS，而这个地址是 HTTP，浏览器可能拦截了这类请求（混合内容）。'
-          + '可在上方打开「绕过CORS/混合内容限制」并连接增强脚本后由它转发，'
-          + '或把 MCP 服务改为 HTTPS。'),
-        { code: 'MCP_MIXED_CONTENT', cause: err });
+        return makeError(T('mcpErrMixedContent', '网络请求失败：当前页面是 HTTPS，而这个地址是 HTTP，浏览器可能拦截了这类请求（混合内容）。' + '可在上方打开「绕过CORS/混合内容限制」并连接增强脚本后由它转发，' + '或把 MCP 服务改为 HTTPS。'), {
+          code: 'MCP_MIXED_CONTENT',
+          cause: err
+        });
       }
-      return makeError(T('mcpErrNetwork', '网络请求失败（可能是跨域被拦截、地址不可达或服务未启动）'),
-        { code: 'MCP_NETWORK', cause: err });
+      return makeError(T('mcpErrNetwork', '网络请求失败（可能是跨域被拦截、地址不可达或服务未启动）'), {
+        code: 'MCP_NETWORK',
+        cause: err
+      });
     }
     return err;
   }
@@ -256,8 +283,11 @@
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
       clientInfo: CLIENT_INFO
-    }, { timeout: opts.timeout || TIMEOUT_CONNECT, signal: opts.signal }).then(r => {
-      const result = r.result || {};
+    }, {
+      timeout: opts.timeout || TIMEOUT_CONNECT,
+      signal: opts.signal
+    }).then(function (r) {
+      var result = r.result || {};
       sessions[server.id] = {
         sessionId: r.sessionId || '',
         url: server.url,
@@ -274,13 +304,17 @@
         session: r.sessionId,
         protocolVersion: sessions[server.id].protocolVersion,
         timeout: 8000
-      }).catch(() => null).then(() => sessions[server.id]);
+      }).catch(function () {
+        return null;
+      }).then(function () {
+        return sessions[server.id];
+      });
     });
   }
 
   /** 确保已有可用会话（地址/头变了会重建） */
   function ensureSession(server, opts) {
-    const s = sessions[server.id];
+    var s = sessions[server.id];
     if (s && s.signature === signatureOf(server)) return Promise.resolve(s);
     if (s) forget(server.id);
     return connect(server, opts);
@@ -288,7 +322,7 @@
 
   /** 带「会话过期自动重连一次」的请求包装 */
   function withRetry(server, fn, opts) {
-    return fn().catch(err => {
+    return fn().catch(function (err) {
       if (!err || !err.sessionExpired) throw err;
       forget(server.id);
       return ensureSession(server, opts).then(fn);
@@ -304,29 +338,36 @@
    * 纯尽力而为 —— 不支持 DELETE 的实现会回 405，忽略即可，绝不影响主流程。
    */
   function forget(serverId) {
-    const s = sessions[serverId];
+    var s = sessions[serverId];
     if (s && s.sessionId && s.url) {
-      try { terminateSession(s.url, s.sessionId); } catch (e) { /* noop */ }
+      try {
+        terminateSession(s.url, s.sessionId);
+      } catch (e) {/* noop */}
     }
     delete sessions[serverId];
     delete toolCache[serverId];
   }
-
   function forgetAll() {
-    Object.keys(sessions).forEach(k => forget(k));
-    Object.keys(toolCache).forEach(k => delete toolCache[k]);
+    Object.keys(sessions).forEach(function (k) {
+      return forget(k);
+    });
+    Object.keys(toolCache).forEach(function (k) {
+      return delete toolCache[k];
+    });
   }
 
   /** 尽力终止一个远端会话（不等待、不报错） */
   function terminateSession(url, sessionId) {
-    const doFetch = (global.API && API.httpFetch) ? API.httpFetch : global.fetch.bind(global);
+    var doFetch = global.API && API.httpFetch ? API.httpFetch : global.fetch.bind(global);
     doFetch(url, {
       method: 'DELETE',
-      headers: { 'Mcp-Session-Id': sessionId },
+      headers: {
+        'Mcp-Session-Id': sessionId
+      },
       mode: 'cors',
       credentials: 'omit',
       cache: 'no-store'
-    }).catch(() => {});
+    }).catch(function () {});
   }
 
   /**
@@ -335,26 +376,37 @@
    */
   function listTools(server, opts) {
     opts = opts || {};
-    const cached = toolCache[server.id];
-    if (!opts.force && cached && cached.signature === signatureOf(server)
-      && (Date.now() - cached.at) < LIST_TTL) {
+    var cached = toolCache[server.id];
+    if (!opts.force && cached && cached.signature === signatureOf(server) && Date.now() - cached.at < LIST_TTL) {
       return Promise.resolve(cached.tools);
     }
-    return withRetry(server, () => ensureSession(server, opts).then(() =>
-      rpc(server, 'tools/list', {}, { timeout: TIMEOUT_LIST, signal: opts.signal }).then(r => {
-        const tools = ((r.result && r.result.tools) || []).map(normalizeTool).filter(t => t.name);
-        toolCache[server.id] = { tools, at: Date.now(), signature: signatureOf(server) };
-        return tools;
-      })
-    ), opts);
+    return withRetry(server, function () {
+      return ensureSession(server, opts).then(function () {
+        return rpc(server, 'tools/list', {}, {
+          timeout: TIMEOUT_LIST,
+          signal: opts.signal
+        }).then(function (r) {
+          var tools = (r.result && r.result.tools || []).map(normalizeTool).filter(function (t) {
+            return t.name;
+          });
+          toolCache[server.id] = {
+            tools: tools,
+            at: Date.now(),
+            signature: signatureOf(server)
+          };
+          return tools;
+        });
+      });
+    }, opts);
   }
-
   function normalizeTool(t) {
     return {
-      name: String((t && t.name) || '').trim(),
-      description: String((t && t.description) || '').trim(),
-      inputSchema: (t && t.inputSchema && typeof t.inputSchema === 'object')
-        ? t.inputSchema : { type: 'object', properties: {} }
+      name: String(t && t.name || '').trim(),
+      description: String(t && t.description || '').trim(),
+      inputSchema: t && t.inputSchema && _typeof(t.inputSchema) === 'object' ? t.inputSchema : {
+        type: 'object',
+        properties: {}
+      }
     };
   }
 
@@ -364,34 +416,40 @@
    */
   function callTool(server, toolName, args, opts) {
     opts = opts || {};
-    const started = Date.now();
-    return withRetry(server, () => ensureSession(server, opts).then(() =>
-      rpc(server, 'tools/call', { name: toolName, arguments: args || {} }, {
-        timeout: opts.timeout || TIMEOUT_CALL,
-        signal: opts.signal
-      }).then(r => {
-        const result = r.result || {};
-        return {
-          isError: result.isError === true,     // ⚠️ 成败看这个，不看 HTTP 状态码
-          text: contentToText(result.content),
-          structured: result.structuredContent !== undefined ? result.structuredContent : null,
-          content: Array.isArray(result.content) ? result.content : [],
-          ms: Date.now() - started
-        };
-      })
-    ), opts);
+    var started = Date.now();
+    return withRetry(server, function () {
+      return ensureSession(server, opts).then(function () {
+        return rpc(server, 'tools/call', {
+          name: toolName,
+          arguments: args || {}
+        }, {
+          timeout: opts.timeout || TIMEOUT_CALL,
+          signal: opts.signal
+        }).then(function (r) {
+          var result = r.result || {};
+          return {
+            isError: result.isError === true,
+            // ⚠️ 成败看这个，不看 HTTP 状态码
+            text: contentToText(result.content),
+            structured: result.structuredContent !== undefined ? result.structuredContent : null,
+            content: Array.isArray(result.content) ? result.content : [],
+            ms: Date.now() - started
+          };
+        });
+      });
+    }, opts);
   }
 
   /** 把 MCP 的 content 数组压成纯文本（模型与界面都用它） */
   function contentToText(content) {
     if (!Array.isArray(content)) return content == null ? '' : String(content);
-    return content.map(c => {
-      if (!c || typeof c !== 'object') return c == null ? '' : String(c);
+    return content.map(function (c) {
+      if (!c || _typeof(c) !== 'object') return c == null ? '' : String(c);
       if (c.type === 'text') return String(c.text || '');
       if (c.type === 'image') return '[image ' + (c.mimeType || '') + ']';
       if (c.type === 'audio') return '[audio ' + (c.mimeType || '') + ']';
       if (c.type === 'resource') {
-        const r = c.resource || {};
+        var r = c.resource || {};
         return '[resource ' + (r.uri || '') + ']' + (r.text ? '\n' + r.text : '');
       }
       if (c.type === 'resource_link') return '[link ' + (c.uri || '') + ']';
@@ -405,26 +463,33 @@
    */
   function test(server, opts) {
     opts = opts || {};
-    forget(server.id);      // 测试就是「重连一次」，不要命中旧会话
-    const started = Date.now();
-    return connect(server, opts).then(session =>
-      listTools(server, { force: true, signal: opts.signal }).then(tools => ({
-        ok: true,
+    forget(server.id); // 测试就是「重连一次」，不要命中旧会话
+    var started = Date.now();
+    return connect(server, opts).then(function (session) {
+      return listTools(server, {
+        force: true,
+        signal: opts.signal
+      }).then(function (tools) {
+        return {
+          ok: true,
+          ms: Date.now() - started,
+          toolCount: tools.length,
+          tools: tools,
+          serverInfo: session.serverInfo,
+          protocolVersion: session.protocolVersion,
+          instructions: session.instructions || ''
+        };
+      });
+    }).catch(function (err) {
+      return {
+        ok: false,
         ms: Date.now() - started,
-        toolCount: tools.length,
-        tools,
-        serverInfo: session.serverInfo,
-        protocolVersion: session.protocolVersion,
-        instructions: session.instructions || ''
-      }))
-    ).catch(err => ({
-      ok: false,
-      ms: Date.now() - started,
-      toolCount: 0,
-      tools: [],
-      error: (err && err.message) || String(err),
-      code: (err && err.code) || ''
-    }));
+        toolCount: 0,
+        tools: [],
+        error: err && err.message || String(err),
+        code: err && err.code || ''
+      };
+    });
   }
 
   /* ---------- 工具名映射 ---------- */
@@ -432,69 +497,81 @@
   /* OpenAI 的工具名只允许 [a-zA-Z0-9_-]，且最多 64 字符。
      因此 MCP 工具要「命名空间化」：mcp__<serverSlug>__<toolName>。
      分隔符用双下划线，和官方 MCP 客户端（mcp__server__tool）保持一致。 */
-  const NAME_PREFIX = 'mcp__';
-  const NAME_SEP = '__';
-
+  var NAME_PREFIX = 'mcp__';
+  var NAME_SEP = '__';
   function slugify(s) {
     return String(s || '').toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/_{2,}/g, '_');
   }
 
   /** MCP 工具 → 模型可见的工具名 */
   function externalName(server, toolName) {
-    const slug = slugify(server.id || server.name).slice(0, 16);
+    var slug = slugify(server.id || server.name).slice(0, 16);
     return (NAME_PREFIX + slug + NAME_SEP + String(toolName)).slice(0, 64);
   }
 
   /** 模型返回的工具名 → { serverId, toolName }（不是 MCP 工具则返回 null） */
   function parseExternalName(name, servers) {
-    const s = String(name || '');
+    var s = String(name || '');
     if (s.indexOf(NAME_PREFIX) !== 0) return null;
-    const rest = s.slice(NAME_PREFIX.length);
-    const i = rest.indexOf(NAME_SEP);
+    var rest = s.slice(NAME_PREFIX.length);
+    var i = rest.indexOf(NAME_SEP);
     if (i < 0) return null;
-    const slug = rest.slice(0, i);
-    let toolName = rest.slice(i + NAME_SEP.length);
+    var slug = rest.slice(0, i);
+    var toolName = rest.slice(i + NAME_SEP.length);
     // 名字可能被 64 字符截断过，先按原样找，再退化到前缀匹配
-    const list = servers || [];
-    let hit = list.find(x => slugify(x.id || x.name).slice(0, 16) === slug);
+    var list = servers || [];
+    var hit = list.find(function (x) {
+      return slugify(x.id || x.name).slice(0, 16) === slug;
+    });
     if (!hit) {
       // 兜底：用扩展名反查（服务器重命名 / slug 冲突时）
-      hit = list.find(x => s.indexOf(NAME_PREFIX + slugify(x.id || x.name).slice(0, 16) + NAME_SEP) === 0);
+      hit = list.find(function (x) {
+        return s.indexOf(NAME_PREFIX + slugify(x.id || x.name).slice(0, 16) + NAME_SEP) === 0;
+      });
     }
     if (!hit) return null;
     // 若工具名被 64 字符截断，尝试用服务器真实工具名补全
-    const cached = toolCache[hit.id];
+    var cached = toolCache[hit.id];
     if (cached) {
-      const exact = cached.tools.find(t => t.name === toolName);
+      var exact = cached.tools.find(function (t) {
+        return t.name === toolName;
+      });
       if (!exact) {
-        const cand = cached.tools.filter(t => externalName(hit, t.name) === s);
+        var cand = cached.tools.filter(function (t) {
+          return externalName(hit, t.name) === s;
+        });
         if (cand.length === 1) toolName = cand[0].name;
       }
     }
-    return { serverId: hit.id, server: hit, toolName };
+    return {
+      serverId: hit.id,
+      server: hit,
+      toolName: toolName
+    };
   }
-
   global.Mcp = {
     PROTOCOL_VERSION: PROTOCOL_VERSION,
-    connect,
-    ensureSession,
-    listTools,
-    callTool,
-    test,
-    forget,
-    forgetAll,
-    contentToText,
-    externalName,
-    parseExternalName,
-    slugify,
-    NAME_PREFIX,
-    NAME_SEP,
-    /** 测试/调试用：当前会话与缓存状态 */
-    _state() {
+    connect: connect,
+    ensureSession: ensureSession,
+    listTools: listTools,
+    callTool: callTool,
+    test: test,
+    forget: forget,
+    forgetAll: forgetAll,
+    contentToText: contentToText,
+    externalName: externalName,
+    parseExternalName: parseExternalName,
+    slugify: slugify,
+    NAME_PREFIX: NAME_PREFIX,
+    NAME_SEP: NAME_SEP,
+    /** 测试/调试用：当前会话与缓存状态 */_state: function _state() {
       return {
         sessions: JSON.parse(JSON.stringify(sessions)),
-        toolCache: Object.keys(toolCache).reduce((acc, k) => {
-          acc[k] = { count: toolCache[k].tools.length, at: toolCache[k].at };
+        toolCache: Object.keys(toolCache).reduce(function (acc, k) {
+          acc[k] = {
+            count: toolCache[k].tools.length,
+            at: toolCache[k].at
+          };
           return acc;
         }, {})
       };

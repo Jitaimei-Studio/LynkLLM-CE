@@ -3,9 +3,10 @@
    策略：
    - 应用外壳（HTML/CSS/JS/图标）：预缓存，安装即可离线打开
    - 导航请求：网络优先，失败时回退到缓存的 index.html
-   - 同源静态资源：stale-while-revalidate
-   - 白名单 CDN（图标 / 样式 / 公式）：stale-while-revalidate
-   - 其余跨域请求（模型 API、Tavily 等）：完全直连，绝不缓存
+   - 同源静态资源：网络优先 + 缓存兜底（pwa 更新及时、离线可用）
+   - 离线资源：第三方库 / 字体 / 品牌图标全部在 assets/vendor/，随外壳一起预缓存
+   - 白名单第三方主机（仅剩不蒜子统计脚本）：stale-while-revalidate
+   - 其余跨域请求（模型 API、Tavily、Pyodide 等）：直连或走各自专用缓存
    全部使用相对路径，方便部署在任意子目录。
    ========================================================================== */
 'use strict';
@@ -18,22 +19,25 @@
  * 走 URL 参数则没有任何额外请求，而且「版本变了 → 注册 URL 变了 → 浏览器自动判定
  * 有新 SW」，顺带把「改了版本却没触发更新」这个坑也堵住了。
  */
-const CACHE_VERSION = 'v' + (function () {
+var CACHE_VERSION = 'v' + function () {
   try {
     return new URL(self.location.href).searchParams.get('v') || '0.0.0';
   } catch (e) {
     return '0.0.0';
   }
-})();
-const CACHE = 'lynkllm-ce-' + CACHE_VERSION;
+}();
+var CACHE = 'lynkllm-ce-' + CACHE_VERSION;
 
 /** 预缓存的应用外壳（相对 Service Worker 所在目录） */
-const SHELL = [
+/** 预缓存的应用外壳（相对 Service Worker 所在目录）：页面、自有脚本 / 样式 / 图片 */
+var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/css/styles.css',
+  './assets/css/icons.css',
   './assets/css/markdown.css',
+  './assets/js/compat.js',
   './assets/js/i18n.js',
   './assets/js/version.js',
   './assets/js/store.js',
@@ -68,6 +72,127 @@ const SHELL = [
 ];
 
 /* --------------------------------------------------------------------------
+   第三方离线资源（assets/vendor/，版本 / 许可证见 assets/vendor/NOTICE.md）
+   --------------------------------------------------------------------------
+   以前 KaTeX / Mermaid / marked / DOMPurify / highlight.js / 模型品牌图标都是
+   「用到时才去 CDN 拉」—— CDN 一挂或断网，公式、图表、高亮、图标就全没了。
+   现在它们全部随项目分发，并且**和外壳一起预缓存**：安装完即可离线渲染。
+   （Pyodide 运行时 ~14MB，仍按需从 CDN 下载，不在此列 —— 见下面的 PYODIDE_CACHE。）
+   ⚠️ 新增 / 删除 assets/vendor/ 下的文件时，记得同步这段列表（有脚本可核对）。 */
+var VENDOR_SHELL = [
+  './assets/vendor/marked/marked.min.js',
+  './assets/vendor/dompurify/purify.min.js',
+  './assets/vendor/highlightjs/highlight.min.js',
+  './assets/vendor/katex/katex.min.css',
+  './assets/vendor/katex/katex.min.js',
+  './assets/vendor/mermaid/mermaid.min.js',
+  './assets/vendor/katex/fonts/KaTeX_AMS-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Main-Bold.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Main-Italic.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Main-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Math-Italic.woff2',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Script-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Size1-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Size2-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Size3-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Size4-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2',
+  './assets/vendor/katex/fonts/KaTeX_AMS-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff',
+  './assets/vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Fraktur-Bold.woff',
+  './assets/vendor/katex/fonts/KaTeX_Fraktur-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Main-Bold.woff',
+  './assets/vendor/katex/fonts/KaTeX_Main-BoldItalic.woff',
+  './assets/vendor/katex/fonts/KaTeX_Main-Italic.woff',
+  './assets/vendor/katex/fonts/KaTeX_Main-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Math-BoldItalic.woff',
+  './assets/vendor/katex/fonts/KaTeX_Math-Italic.woff',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Bold.woff',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Italic.woff',
+  './assets/vendor/katex/fonts/KaTeX_SansSerif-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Script-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Size1-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Size2-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Size3-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Size4-Regular.woff',
+  './assets/vendor/katex/fonts/KaTeX_Typewriter-Regular.woff',
+  './assets/vendor/logos/alibaba-color.svg',
+  './assets/vendor/logos/azure-color.svg',
+  './assets/vendor/logos/baichuan-color.svg',
+  './assets/vendor/logos/baidu-color.svg',
+  './assets/vendor/logos/bedrock-color.svg',
+  './assets/vendor/logos/bytedance-color.svg',
+  './assets/vendor/logos/chatglm-color.svg',
+  './assets/vendor/logos/claude-color.svg',
+  './assets/vendor/logos/cogview-color.svg',
+  './assets/vendor/logos/cohere-color.svg',
+  './assets/vendor/logos/comfyui-color.svg',
+  './assets/vendor/logos/dalle-color.svg',
+  './assets/vendor/logos/deepinfra-color.svg',
+  './assets/vendor/logos/deepseek-color.svg',
+  './assets/vendor/logos/doubao-color.svg',
+  './assets/vendor/logos/fireworks-color.svg',
+  './assets/vendor/logos/flux.svg',
+  './assets/vendor/logos/gemini-color.svg',
+  './assets/vendor/logos/google-color.svg',
+  './assets/vendor/logos/grok.svg',
+  './assets/vendor/logos/groq.svg',
+  './assets/vendor/logos/hailuo-color.svg',
+  './assets/vendor/logos/hunyuan-color.svg',
+  './assets/vendor/logos/hyperbolic-color.svg',
+  './assets/vendor/logos/ideogram.svg',
+  './assets/vendor/logos/internlm-color.svg',
+  './assets/vendor/logos/jimeng-color.svg',
+  './assets/vendor/logos/kimi-color.svg',
+  './assets/vendor/logos/kling-color.svg',
+  './assets/vendor/logos/longcat-color.svg',
+  './assets/vendor/logos/luma-color.svg',
+  './assets/vendor/logos/meta-color.svg',
+  './assets/vendor/logos/microsoft-color.svg',
+  './assets/vendor/logos/midjourney.svg',
+  './assets/vendor/logos/minimax-color.svg',
+  './assets/vendor/logos/mistral-color.svg',
+  './assets/vendor/logos/modelscope-color.svg',
+  './assets/vendor/logos/nanobanana-color.svg',
+  './assets/vendor/logos/novita-color.svg',
+  './assets/vendor/logos/nvidia-color.svg',
+  './assets/vendor/logos/ollama.svg',
+  './assets/vendor/logos/openai.svg',
+  './assets/vendor/logos/openrouter-color.svg',
+  './assets/vendor/logos/perplexity-color.svg',
+  './assets/vendor/logos/pika.svg',
+  './assets/vendor/logos/pixverse-color.svg',
+  './assets/vendor/logos/qwen-color.svg',
+  './assets/vendor/logos/recraft.svg',
+  './assets/vendor/logos/replicate.svg',
+  './assets/vendor/logos/runway.svg',
+  './assets/vendor/logos/sambanova-color.svg',
+  './assets/vendor/logos/sensenova-color.svg',
+  './assets/vendor/logos/siliconcloud-color.svg',
+  './assets/vendor/logos/skywork-color.svg',
+  './assets/vendor/logos/spark-color.svg',
+  './assets/vendor/logos/stability-color.svg',
+  './assets/vendor/logos/stepfun-color.svg',
+  './assets/vendor/logos/tencent-color.svg',
+  './assets/vendor/logos/together-color.svg',
+  './assets/vendor/logos/vertexai-color.svg',
+  './assets/vendor/logos/vidu-color.svg',
+  './assets/vendor/logos/volcengine-color.svg',
+  './assets/vendor/logos/wenxin-color.svg',
+];
+SHELL = SHELL.concat(VENDOR_SHELL);
+
+/* --------------------------------------------------------------------------
    Pyodide 运行时缓存
    --------------------------------------------------------------------------
    ⚠️ 这份缓存**刻意不跟着 CACHE_VERSION 走**：运行时是 ~14MB 的静态资源，
@@ -79,57 +204,56 @@ const SHELL = [
    ⚠️ cacheFirst（不是 stale-while-revalidate）：运行时文件按版本固定不变，
    每次都回源只会白耗流量；升级靠换版本号 + 换缓存名。
    -------------------------------------------------------------------------- */
-const PYODIDE_PREFIX = 'https://cdn.jsdelivr.net/pyodide/';
-const PYODIDE_CACHE = 'lynkllm-ce-pyodide-v1';
-
+var PYODIDE_PREFIX = 'https://cdn.jsdelivr.net/pyodide/';
+var PYODIDE_CACHE = 'lynkllm-ce-pyodide-v1';
 function pyodideFetch(request) {
-  return caches.open(PYODIDE_CACHE).then(cache =>
-    cache.match(request).then(cached => {
+  return caches.open(PYODIDE_CACHE).then(function (cache) {
+    return cache.match(request).then(function (cached) {
       if (cached) return cached;
       // 没缓存过就直连（例如用户还没点「下载」就已经在跑了）
-      return fetch(request).then(res => {
+      return fetch(request).then(function (res) {
         if (res && (res.ok || res.type === 'opaque')) {
-          cache.put(request, res.clone()).catch(() => {});
+          cache.put(request, res.clone()).catch(function () {});
         }
         return res;
       });
-    })
-  );
+    });
+  });
 }
 
-/** 允许缓存的第三方 CDN 主机（其余跨域请求一律直连） */
-const CDN_HOSTS = [
-  'cdn.jsdelivr.net',
-  'fastly.jsdelivr.net',
-  'cdn.coolcdn.cn',
-  'cdn.busuanzi.cc',
-  'unpkg.com'
-];
-
+/** 允许缓存的第三方主机（其余跨域请求一律直连）。
+    现在只剩不蒜子统计脚本：KaTeX / Mermaid / marked / DOMPurify / highlight.js /
+    品牌图标都已随项目分发到 assets/vendor/，不再经过任何外部 CDN；
+    Pyodide 走独立的 PYODIDE_CACHE（见上面的分支，优先于这里）。 */
+var CDN_HOSTS = ['cdn.busuanzi.cc'];
 function isCdnHost(host) {
-  return CDN_HOSTS.some(h => host === h || host.endsWith('.' + h));
+  return CDN_HOSTS.some(function (h) {
+    return host === h || host.endsWith('.' + h);
+  });
 }
 
 /* ---------- 安装：预缓存外壳 ---------- */
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE).then(cache => {
-      // 单个资源失败不应导致整体安装失败
-      return Promise.all(SHELL.map(url =>
-        cache.add(new Request(url, { cache: 'reload' })).catch(() => null)
-      ));
-    }).then(() => {
-      /* ⚠️ 第 21 轮修一个体验/稳定性问题（L10）：原来这里**无条件** skipWaiting()，
-         于是「用户正看着一段流式回答时恰好发了个新版本」→ 旧 SW 立刻被终止 →
-         **正在进行的流被中断**（用户看到的是回答半途断掉）。
-         现在改成：新 SW 先停在「已安装待接管」，由页面在**空闲时**发信号再接管。
-         ⚠️⚠️ 但**绝不能把「等信号」放进 event.waitUntil**（第一版就这么写的）：
-         安装没结束它就还不是 waiting，页面根本无从发信号 →
-         **死锁**（实测 SW 卡在 installing 十几秒不动、页面连 controller 都没有）。
-         所以这里只负责把外壳预缓存完，然后另起一个**不阻塞安装**的兜底计时器。 */
-      startActivationFallback();
-    })
-  );
+self.addEventListener('install', function (event) {
+  event.waitUntil(caches.open(CACHE).then(function (cache) {
+    // 单个资源失败不应导致整体安装失败
+    return Promise.all(SHELL.map(function (url) {
+      return cache.add(new Request(url, {
+        cache: 'reload'
+      })).catch(function () {
+        return null;
+      });
+    }));
+  }).then(function () {
+    /* ⚠️ 第 21 轮修一个体验/稳定性问题（L10）：原来这里**无条件** skipWaiting()，
+       于是「用户正看着一段流式回答时恰好发了个新版本」→ 旧 SW 立刻被终止 →
+       **正在进行的流被中断**（用户看到的是回答半途断掉）。
+       现在改成：新 SW 先停在「已安装待接管」，由页面在**空闲时**发信号再接管。
+       ⚠️⚠️ 但**绝不能把「等信号」放进 event.waitUntil**（第一版就这么写的）：
+       安装没结束它就还不是 waiting，页面根本无从发信号 →
+       **死锁**（实测 SW 卡在 installing 十几秒不动、页面连 controller 都没有）。
+       所以这里只负责把外壳预缓存完，然后另起一个**不阻塞安装**的兜底计时器。 */
+    startActivationFallback();
+  }));
 });
 
 /* ---------- 激活：清理旧版本缓存 ---------- */
@@ -148,34 +272,39 @@ self.addEventListener('install', event => {
  * 现在显式豁免。以后再往 `lynkllm-ce-` 前缀下加**不该随版本消失**的缓存，
  * 记得一并加进这个列表。
  */
-const KEEP_CACHES = [
-  PYODIDE_CACHE        // 运行时：生命周期由设置页的「下载/清除」按钮控制
+var KEEP_CACHES = [PYODIDE_CACHE // 运行时：生命周期由设置页的「下载/清除」按钮控制
 ];
-
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        keys.filter(k => k.indexOf('lynkllm-ce-') === 0 && k !== CACHE && KEEP_CACHES.indexOf(k) < 0)
-          .map(k => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', function (event) {
+  event.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) {
+      return k.indexOf('lynkllm-ce-') === 0 && k !== CACHE && KEEP_CACHES.indexOf(k) < 0;
+    }).map(function (k) {
+      return caches.delete(k);
+    }));
+  }).then(function () {
+    return self.clients.claim();
+  }));
 });
 
 /** stale-while-revalidate：先给缓存，后台顺带更新（用于第三方 CDN，省流量） */
 function staleWhileRevalidate(request) {
-  return caches.open(CACHE).then(cache =>
-    cache.match(request).then(cached => {
-      const network = fetch(request).then(res => {
+  return caches.open(CACHE).then(function (cache) {
+    return cache.match(request).then(function (cached) {
+      var network = fetch(request).then(function (res) {
         if (res && (res.ok || res.type === 'opaque')) {
-          cache.put(request, res.clone()).catch(() => {});
+          cache.put(request, res.clone()).catch(function () {});
         }
         return res;
-      }).catch(() => null);
-      return cached || network.then(res => res || caches.match(request).then(r => r || Response.error()));
-    })
-  );
+      }).catch(function () {
+        return null;
+      });
+      return cached || network.then(function (res) {
+        return res || caches.match(request).then(function (r) {
+          return r || Response.error();
+        });
+      });
+    });
+  });
 }
 
 /**
@@ -183,52 +312,60 @@ function staleWhileRevalidate(request) {
  * 离线时回退到缓存。
  */
 function networkFirst(request) {
-  return fetch(request).then(res => {
+  return fetch(request).then(function (res) {
     if (res && res.ok) {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(request, copy)).catch(() => {});
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) {
+        return c.put(request, copy);
+      }).catch(function () {});
     }
     return res;
-  }).catch(() =>
-    caches.match(request).then(r => r || Response.error())
-  );
+  }).catch(function () {
+    return caches.match(request).then(function (r) {
+      return r || Response.error();
+    });
+  });
 }
 
 /** 导航请求：网络优先，离线时回退到缓存首页 */
 function handleNavigation(request) {
-  return fetch(request).then(res => {
+  return fetch(request).then(function (res) {
     if (res && res.ok) {
-      const copy = res.clone();
+      var copy = res.clone();
       /* ⚠️ 第 21 轮修：原来**无论请求的是哪个 URL** 都写进 './index.html'，
          于是访问任何带查询参数的地址都会把离线首页缓存改写掉
          （`caches.match(request)` 先按导航 URL 查、查不到才落到 './index.html'，
          两边键对不上，等于靠兜底撑着，而且兜底那份还可能被反复改写）。
          现在：按**请求 URL** 存一份（精确命中），再额外维护 './index.html'
          作为离线兜底首页。 */
-      caches.open(CACHE).then(c => Promise.all([
-        c.put(request, copy.clone()),
-        c.put('./index.html', copy)
-      ]).catch(() => {}));
+      caches.open(CACHE).then(function (c) {
+        return Promise.all([c.put(request, copy.clone()), c.put('./index.html', copy)]).catch(function () {});
+      });
     }
     return res;
-  }).catch(() =>
-    caches.match(request).then(r => r || caches.match('./index.html')).then(r =>
-      r || new Response(
-        '<!doctype html><meta charset="utf-8"><title>离线</title>'
-        + '<body style="font-family:system-ui;padding:40px;text-align:center">'
-        + '<h1>离线</h1><p>暂无网络，且本地还没有缓存到页面。请联网后重试。</p>',
-        { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-      )
-    )
-  );
+  }).catch(function () {
+    return caches.match(request).then(function (r) {
+      return r || caches.match('./index.html');
+    }).then(function (r) {
+      return r || new Response('<!doctype html><meta charset="utf-8"><title>离线</title>' + '<body style="font-family:system-ui;padding:40px;text-align:center">' + '<h1>离线</h1><p>暂无网络，且本地还没有缓存到页面。请联网后重试。</p>', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8'
+        }
+      });
+    });
+  });
 }
+self.addEventListener('fetch', function (event) {
+  var request = event.request;
+  if (request.method !== 'GET') return; // 模型 / 搜索接口均为 POST，直连
 
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  if (request.method !== 'GET') return;                     // 模型 / 搜索接口均为 POST，直连
-
-  let url;
-  try { url = new URL(request.url); } catch (e) { return; }
+  var url;
+  try {
+    url = new URL(request.url);
+  } catch (e) {
+    return;
+  }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
   // 页面导航
@@ -236,21 +373,18 @@ self.addEventListener('fetch', event => {
     event.respondWith(handleNavigation(request));
     return;
   }
-
   if (url.origin === self.location.origin) {
     // 自己的资源：优先走网络，保证拿到最新代码；离线时用缓存
     event.respondWith(networkFirst(request));
     return;
   }
 
-  /* ⚠️ 这一条必须排在下面的 isCdnHost 之前：jsdelivr 也在 CDN_HOSTS 里，
-     但 Pyodide 要进**独立且持久**的那份缓存，不能被通用分支抢走
-     （通用分支用的是会随版本清理的 CACHE）。 */
+  /* ⚠️ Pyodide 要进**独立且持久**的那份缓存（PYODIDE_CACHE，不随版本清理），
+     所以必须放在通用 CDN 分支之前处理。 */
   if (request.url.indexOf(PYODIDE_PREFIX) === 0) {
     event.respondWith(pyodideFetch(request));
     return;
   }
-
   if (isCdnHost(url.hostname)) {
     event.respondWith(staleWhileRevalidate(request));
   }
@@ -260,28 +394,34 @@ self.addEventListener('fetch', event => {
 /* ---------- 新 SW 的接管时机（L10） ---------- */
 
 /** 页面一直没发信号时的兜底：到点无条件接管，保证更新不会「永远不生效」 */
-const DEFER_MAX_MS = 90000;
-
-let activationTimer = null;
+var DEFER_MAX_MS = 90000;
+var activationTimer = null;
 
 /** 兜底计时器：**不参与** event.waitUntil（否则会卡住安装，见 install 里的说明） */
 function startActivationFallback() {
   if (activationTimer) clearTimeout(activationTimer);
-  activationTimer = setTimeout(() => {
+  activationTimer = setTimeout(function () {
     activationTimer = null;
-    self.skipWaiting().catch(() => null);
+    self.skipWaiting().catch(function () {
+      return null;
+    });
   }, DEFER_MAX_MS);
 }
 
 /** 页面说「现在可以接管了」→ 立刻接管 */
 function activateNow() {
-  if (activationTimer) { clearTimeout(activationTimer); activationTimer = null; }
-  return self.skipWaiting().catch(() => null);
+  if (activationTimer) {
+    clearTimeout(activationTimer);
+    activationTimer = null;
+  }
+  return self.skipWaiting().catch(function () {
+    return null;
+  });
 }
 
 /* ---------- 供页面主动触发更新 ---------- */
-self.addEventListener('message', event => {
-  const data = event.data || {};
+self.addEventListener('message', function (event) {
+  var data = event.data || {};
   if (data.type === 'SKIP_WAITING') activateNow();
   /* 页面的「我现在空闲」信号（见 app.js 的 App.swIdle）：只在**确实有更新在等**时才接管 */
   if (data.type === 'RESUME_ACTIVATION') {
@@ -293,6 +433,9 @@ self.addEventListener('message', event => {
     activateNow();
   }
   if (data.type === 'VERSION' && event.source) {
-    event.source.postMessage({ type: 'VERSION', version: CACHE_VERSION });
+    event.source.postMessage({
+      type: 'VERSION',
+      version: CACHE_VERSION
+    });
   }
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LynkLLM-CE-Enhancer
-// @namespace    https://github.com/gongzihanyoyo/LynkLLM-CE
-// @version      1.4.26100901
+// @namespace    https://github.com/Jitaimei-Studio/LynkLLM-CE
+// @version      1.5.26121901
 // @description  LynkLLM CE 可选增强：按需为指定模型转发请求，绕过浏览器 CORS 限制（支持流式输出）
 // @icon         https://lynkllm-ce.pages.dev/assets/img/favicon.ico
 // @license      MIT
@@ -55,7 +55,7 @@
      常量 / 状态
      --------------------------------------------------------------------- */
 
-  var SCRIPT_VERSION = '1.4.26100901';
+  var SCRIPT_VERSION = '1.5.26121901';
   var PAGE_TAG = 'data-lynkllm-ce';                 // 网页本体在 <html> 上的身份标记
   var ATTR_INSTALLED = 'data-lynkllm-enhancer';     // 脚本 → 页面：已安装
   var ATTR_OK = 'data-lynkllm-enhancer-connected';  // 脚本 → 页面：已授权

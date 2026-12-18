@@ -7,20 +7,18 @@
 (function (global) {
   'use strict';
 
-  const DB_NAME = 'lynkllm-ce-audio';
-  const DB_VERSION = 1;
-  const STORE = 'audio';
-
-  let dbPromise = null;
-  let available = true;
+  var DB_NAME = 'lynkllm-ce-audio';
+  var DB_VERSION = 1;
+  var STORE = 'audio';
+  var dbPromise = null;
+  var available = true;
 
   /** 内存缓存：id -> dataURL（让本次会话内已合成的音频可以同步渲染） */
-  const cache = new Map();
-
+  var cache = new Map();
   function openDB() {
     if (dbPromise) return dbPromise;
-    dbPromise = new Promise((resolve, reject) => {
-      let req;
+    dbPromise = new Promise(function (resolve, reject) {
+      var req;
       try {
         if (!global.indexedDB) throw new Error('IndexedDB unavailable');
         req = global.indexedDB.open(DB_NAME, DB_VERSION);
@@ -29,42 +27,70 @@
         reject(e);
         return;
       }
-      req.onupgradeneeded = () => {
-        const db = req.result;
+      req.onupgradeneeded = function () {
+        var db = req.result;
         if (!db.objectStoreNames.contains(STORE)) {
-          db.createObjectStore(STORE, { keyPath: 'id' });
+          db.createObjectStore(STORE, {
+            keyPath: 'id'
+          });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => { available = false; reject(req.error); };
-      req.onblocked = () => { available = false; reject(new Error('blocked')); };
-    }).catch(err => {
+      req.onsuccess = function () {
+        return resolve(req.result);
+      };
+      req.onerror = function () {
+        available = false;
+        reject(req.error);
+      };
+      req.onblocked = function () {
+        available = false;
+        reject(new Error('blocked'));
+      };
+    }).catch(function (err) {
       console.warn('[audiostore] IndexedDB 不可用，音频将只保留在当前会话内存中：', err && err.message);
       return null;
     });
     return dbPromise;
   }
-
   function tx(mode, fn) {
-    return openDB().then(db => {
+    return openDB().then(function (db) {
       if (!db) return null;
-      return new Promise((resolve, reject) => {
-        let t;
-        try { t = db.transaction(STORE, mode); } catch (e) { reject(e); return; }
-        const store = t.objectStore(STORE);
-        let result;
-        try { result = fn(store); } catch (e) { reject(e); return; }
-        t.oncomplete = () => resolve(result && result.__req ? result.__req.result : result);
-        t.onerror = () => reject(t.error);
-        t.onabort = () => reject(t.error);
+      return new Promise(function (resolve, reject) {
+        var t;
+        try {
+          t = db.transaction(STORE, mode);
+        } catch (e) {
+          reject(e);
+          return;
+        }
+        var store = t.objectStore(STORE);
+        var result;
+        try {
+          result = fn(store);
+        } catch (e) {
+          reject(e);
+          return;
+        }
+        t.oncomplete = function () {
+          return resolve(result && result.__req ? result.__req.result : result);
+        };
+        t.onerror = function () {
+          return reject(t.error);
+        };
+        t.onabort = function () {
+          return reject(t.error);
+        };
       });
-    }).catch(err => {
+    }).catch(function (err) {
       console.warn('[audiostore] 事务失败：', err && err.message);
       return null;
     });
   }
-
-  function wrap(request) { return { __req: request }; }
+  function wrap(request) {
+    return {
+      __req: request
+    };
+  }
 
   /**
    * 保存音频
@@ -75,20 +101,26 @@
   function save(id, dataUrl, meta) {
     if (!id || !dataUrl) return Promise.resolve(false);
     cache.set(id, dataUrl);
-    const record = Object.assign({
-      id,
-      dataUrl,
+    var record = Object.assign({
+      id: id,
+      dataUrl: dataUrl,
       bytes: Math.round(dataUrl.length * 0.75),
       createdAt: Date.now()
     }, meta || {});
-    return tx('readwrite', store => wrap(store.put(record))).then(r => r !== null);
+    return tx('readwrite', function (store) {
+      return wrap(store.put(record));
+    }).then(function (r) {
+      return r !== null;
+    });
   }
 
   /** 读取（先内存缓存，再 IndexedDB） */
   function get(id) {
     if (!id) return Promise.resolve(null);
     if (cache.has(id)) return Promise.resolve(cache.get(id));
-    return tx('readonly', store => wrap(store.get(id))).then(rec => {
+    return tx('readonly', function (store) {
+      return wrap(store.get(id));
+    }).then(function (rec) {
       if (rec && rec.dataUrl) {
         cache.set(id, rec.dataUrl);
         return rec.dataUrl;
@@ -98,16 +130,23 @@
   }
 
   /** 同步读取（仅内存缓存，用于首屏渲染） */
-  function getCached(id) { return cache.get(id) || null; }
-
+  function getCached(id) {
+    return cache.get(id) || null;
+  }
   function removeMany(ids) {
-    const list = (ids || []).filter(Boolean);
-    list.forEach(id => cache.delete(id));
+    var list = (ids || []).filter(Boolean);
+    list.forEach(function (id) {
+      return cache.delete(id);
+    });
     if (!list.length) return Promise.resolve(true);
-    return tx('readwrite', store => {
-      list.forEach(id => store.delete(id));
+    return tx('readwrite', function (store) {
+      list.forEach(function (id) {
+        return store.delete(id);
+      });
       return true;
-    }).then(r => r !== null);
+    }).then(function (r) {
+      return r !== null;
+    });
   }
 
   /**
@@ -116,36 +155,72 @@
    * 删除请求一直挂起 —— 此后写入的数据会在页面关闭时被这个挂起的删除一起抹掉。
    */
   function closeDB() {
-    return Promise.resolve(dbPromise).then(db => {
-      try { if (db) db.close(); } catch (e) { /* noop */ }
+    return Promise.resolve(dbPromise).then(function (db) {
+      try {
+        if (db) db.close();
+      } catch (e) {/* noop */}
       dbPromise = null;
-    }).catch(() => { dbPromise = null; });
+    }).catch(function () {
+      dbPromise = null;
+    });
   }
-
   function clear() {
     cache.clear();
     if (!global.indexedDB) return Promise.resolve(true);
-    return closeDB().then(() => new Promise(resolve => {
-      let req;
-      try { req = global.indexedDB.deleteDatabase(DB_NAME); } catch (e) { resolve(false); return; }
-      req.onsuccess = () => { dbPromise = null; resolve(true); };
-      req.onerror = () => { dbPromise = null; resolve(false); };
-      req.onblocked = () => { dbPromise = null; resolve(false); };
-    }));
+    return closeDB().then(function () {
+      return new Promise(function (resolve) {
+        var req;
+        try {
+          req = global.indexedDB.deleteDatabase(DB_NAME);
+        } catch (e) {
+          resolve(false);
+          return;
+        }
+        req.onsuccess = function () {
+          dbPromise = null;
+          resolve(true);
+        };
+        req.onerror = function () {
+          dbPromise = null;
+          resolve(false);
+        };
+        req.onblocked = function () {
+          dbPromise = null;
+          resolve(false);
+        };
+      });
+    });
   }
-
   function stats() {
-    return tx('readonly', store => wrap(store.getAll())).then(list => {
-      if (!list) return { count: cache.size, bytes: 0, available };
-      let bytes = 0;
-      list.forEach(r => { bytes += Number(r.bytes) || 0; });
-      return { count: list.length, bytes, available };
+    return tx('readonly', function (store) {
+      return wrap(store.getAll());
+    }).then(function (list) {
+      if (!list) return {
+        count: cache.size,
+        bytes: 0,
+        available: available
+      };
+      var bytes = 0;
+      list.forEach(function (r) {
+        bytes += Number(r.bytes) || 0;
+      });
+      return {
+        count: list.length,
+        bytes: bytes,
+        available: available
+      };
     });
   }
 
   /** 列出全部记录（导出备份用），失败时返回空数组而不是抛错 */
   function list() {
-    return tx('readonly', store => wrap(store.getAll())).then(recs => recs || []).catch(() => []);
+    return tx('readonly', function (store) {
+      return wrap(store.getAll());
+    }).then(function (recs) {
+      return recs || [];
+    }).catch(function () {
+      return [];
+    });
   }
 
   /**
@@ -154,56 +229,76 @@
    */
   function hydrate(root) {
     if (!root) return Promise.resolve();
-    const pending = Array.prototype.slice
-      .call(root.querySelectorAll('audio[data-audio-id]'))
-      .filter(a => !a.getAttribute('src'));
+    var pending = Array.prototype.slice.call(root.querySelectorAll('audio[data-audio-id]')).filter(function (a) {
+      return !a.getAttribute('src');
+    });
     if (!pending.length) return Promise.resolve();
-    return Promise.all(pending.map(a => {
-      const id = a.getAttribute('data-audio-id');
-      return get(id).then(src => {
-        const holder = a.closest('.msg-audio');
+    return Promise.all(pending.map(function (a) {
+      var id = a.getAttribute('data-audio-id');
+      return get(id).then(function (src) {
+        var holder = a.closest('.msg-audio');
         if (!src) {
           if (holder) holder.classList.add('is-missing');
           return;
         }
         a.setAttribute('src', src);
-        if (holder) { holder.classList.remove('is-pending'); holder.classList.add('is-ready'); }
+        if (holder) {
+          holder.classList.remove('is-pending');
+          holder.classList.add('is-ready');
+        }
       });
     }));
   }
 
   /** 清空内存缓存 */
-  function dropCache() { cache.clear(); }
+  function dropCache() {
+    cache.clear();
+  }
 
   /** 触发下载 */
   function download(id, name, ext) {
-    return get(id).then(dataUrl => {
+    return get(id).then(function (dataUrl) {
       if (!dataUrl) {
         UI.Toast.error(I18N.t('audioMissing'));
         return false;
       }
-      const a = document.createElement('a');
+      var a = document.createElement('a');
       a.href = dataUrl;
-      a.download = name || ('lynkllm-audio-' + String(id).slice(-6) + '.' + (ext || 'wav'));
+      a.download = name || 'lynkllm-audio-' + String(id).slice(-6) + '.' + (ext || 'wav');
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => a.remove(), 300);
+      setTimeout(function () {
+        return a.remove();
+      }, 300);
       return true;
     });
   }
 
   /** dataURL → 扩展名 */
   function extOf(dataUrl, mime) {
-    const m = String(mime || (String(dataUrl || '').match(/^data:([^;,]+)/) || [])[1] || 'audio/wav');
+    var m = String(mime || (String(dataUrl || '').match(/^data:([^;,]+)/) || [])[1] || 'audio/wav');
     if (/mpeg|mp3/i.test(m)) return 'mp3';
     if (/ogg/i.test(m)) return 'ogg';
     if (/webm/i.test(m)) return 'webm';
     return 'wav';
   }
-
   global.AudioStore = {
-    save, get, getCached, removeMany, clear, stats, list, hydrate, download, extOf, dropCache,
-    get available() { return available; },
-    get cacheSize() { return cache.size; }
+    save: save,
+    get: get,
+    getCached: getCached,
+    removeMany: removeMany,
+    clear: clear,
+    stats: stats,
+    list: list,
+    hydrate: hydrate,
+    download: download,
+    extOf: extOf,
+    dropCache: dropCache,
+    get available() {
+      return available;
+    },
+    get cacheSize() {
+      return cache.size;
+    }
   };
 })(window);
